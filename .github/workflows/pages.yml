@@ -1,36 +1,48 @@
-name: Import verified Megane Relay history
+name: Verify and publish Megane Relay
 on:
+  pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: relay-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  import:
-    if: github.repository == 'mattya189/megane-relay'
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-      - name: Verify payload and preserve both histories
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '2a3068101f16146f81aaa03c2692ee6be1f1754e'
-          test ! -e package.json
-          git fetch --no-tags origin refs/heads/stage-v0.1.0
-          package="$RUNNER_TEMP/relay.bundle"
-          git show FETCH_HEAD:relay.bundle.00 > "$package"
-          git show FETCH_HEAD:relay.bundle.01 >> "$package"
-          echo "20d011a83cbd545874d40b06c041727d76062b212c32f4666031e29225f83504  $package" | sha256sum --check
-          git bundle verify "$package"
-          git fetch "$package" refs/heads/game-source
-          test "$(git rev-parse FETCH_HEAD)" = '989d52e5cb29f6a7d4adfdcab82f236fc263bf44'
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git merge --no-ff --no-commit --allow-unrelated-histories -X theirs FETCH_HEAD
-          git diff --cached --exit-code FETCH_HEAD -- . ':!.github'
-          git diff --cached --exit-code HEAD -- .github
-          git commit -m 'Import Megane Relay v0.1.0 with all 13 development commits'
-          git push origin HEAD:refs/heads/main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run validate:content
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run test:ui
+      - run: npm run test:pages
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
