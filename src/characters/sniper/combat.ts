@@ -7,7 +7,7 @@ import { sniper,sniperReloadTime,sniperChargeRatio,sniperShot,sniperDistanceScal
 function shoot(c:PlayerController,kind:'quick'|'focus'|'observe',ratio=0,linked=false){
   const aim=c.target(c.p),full=kind==='focus',label=full?'見極めショット':kind==='quick'?'速射':'観測弾'
   const certain=!full||ratio>=1||c.g.rng()<sniperAccuracy(ratio,linked,c.s.analysis>0)
-  const end=c.s.lock?aim:forward(c.p,c.p.yaw,45)
+  const end=c.s.lock&&c.s.controls.aim?aim:forward(c.p,c.p.yaw,45)
   const to=certain?end:forward(end,c.p.yaw+Math.PI/2,3.1)
   c.fx('beam',c.p,kind==='observe'?0xc8a0ff:sniper.color,full?.14:.066,.16,to)
   c.g.sound(ratio>=.75?'sniper-blast':'sniper-snap')
@@ -28,7 +28,6 @@ export default {
       }else v.amount='〜500'
     }
     if(key==='sub'){
-      v.cd=Math.max(v.cd??0,c.s.switchCd);v.disabled=c.s.pending
       v.amount='+250'
     }
     if(key==='third'&&c.last==='quick')v.name='観測弾'
@@ -39,7 +38,7 @@ export default {
     if(key==='attack'){
       if(!c.stamina(5))return
       shoot(c,'quick')
-      c.start({name:'速射',clip:'quick',duration:sniper.quickRecovery,next:'quick',grace:analysis.window})
+      c.start({name:'速射',clip:'quick',release:.06,duration:sniper.quickRecovery,next:'quick',grace:analysis.window})
     }else if(key==='main'){
       if(c.vars.empty){
         c.start({name:'再装填',clip:'reload',pose:'reload',duration:sniper.manualReloadTime,
@@ -54,7 +53,7 @@ export default {
         const ratio=sniperChargeRatio(Math.min(t,paid*sniper.fullTime/pointRules.sniper.max+.003))
         shoot(c,'focus',ratio,linked)
         c.vars.empty=1;c.lock(key,sniperReloadTime(ratio))
-        c.start({name:'見極めショット',clip:'focus',duration:sniper.recovery})
+        c.start({name:'見極めショット',clip:'focus',release:.15,duration:sniper.recovery})
       },(t,prev)=>{
         const delta=Math.min(c.meter,sniperCostAt(t)-paid)
         if(delta>0)paid+=c.g.spend(delta,'見極めショット',paid+delta)
@@ -62,9 +61,12 @@ export default {
         return c.meter<=0
       },Infinity,'focus',false)
     }else if(key==='sub'){
-      if(c.s.pending||c.s.switchCd>0)return
       c.lock(key)
-      if(!c.g.retreat())c.lock(key,0)
+      c.g.gain(pointRules.sniper.retreat,'計画撤退')
+      const angle=c.p.yaw+Math.PI
+      c.g.sound('dodge')
+      c.start({name:'計画撤退',pose:'skill',clip:'escape',duration:.36,release:.22,windows:{quick:Infinity},
+        onStep(t,prev){c.travel(t,prev,2.9,0,.22,angle)}})
     }else{
       if(!c.stamina(analysis.cost))return
       c.lock(key)
@@ -72,7 +74,7 @@ export default {
       const duration=evade?.2:.35
       c.fx('ring',c.b,0x9fbaff,2,duration)
       c.start({name:observe?'観測弾':evade?'回避分析':'弱点分析',pose:'skill',clip:observe?'observe':evade?'evadeScan':'scan',
-        duration,next:'scan',grace:analysis.window,onStep(t,prev){
+        duration,release:observe?.13:duration,next:'scan',grace:analysis.window,onStep(t,prev){
           if(observe&&t>=.13&&prev<.13)shoot(c,'observe')
         },end:()=>{if(!observe)c.s.analysis=analysis.duration}})
     }

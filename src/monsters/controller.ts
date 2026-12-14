@@ -41,12 +41,14 @@ export class BossController {
   force(id:string){
     const move=this.def.attacks.find(a=>a.id===id)
     if(!move||this.g.s.outcome)return
-    this.b.stun=0;this.b.shield=0
+    if(this.b.down>0)return
+    this.b.stun=this.b.stagger=0;this.b.shield=0
     this.chained=false;this.forced=true
     this.start(move,yawTo(this.b,this.g.s.p))
   }
   private start(attack:Attack,yaw:number){
     const cast=new Cast(this.g,this.def,attack,this.zones,yaw)
+    this.b.parry=undefined
     this.cast=cast
     this.recent.set(attack.id,this.g.s.time)
     this.behavior.prepare?.(cast)
@@ -59,6 +61,7 @@ export class BossController {
     const b=this.b, stage=moving?'walk':'idle'
     if(stage!==b.stage)this.idleTime=0
     this.idleTime+=dt
+    b.parry=undefined
     b.warning=b.move=b.attack=''
     b.stage=stage;b.timer=this.idleTime;b.duration=moving?1.48:4.8
     b.pose=moving?'Walk':'Idle';b.phase=(this.idleTime/b.duration)%1
@@ -93,7 +96,8 @@ export class BossController {
     const chain=this.b.black&&!this.chained?this.behavior.chain?.[this.previous]:undefined
     let pick:Attack|undefined,best=0,continuation=false
     for(const a of this.def.attacks){
-      const weight=weights[a.id]??0
+      const parryable=this.def.resolve.parry.includes(a.id)
+      const weight=(weights[a.id]??0)*(parryable&&c.d<7?(this.def.stars===1?1.42:1.16):1)
       if(weight<=0)continue
       const since=this.g.s.time-(this.recent.get(a.id)??-100)
       const cooldown=a.id==='vow'?17:a.id==='limit'||a.id==='finale'?15:a.id==='shield'?11:0
@@ -143,7 +147,7 @@ export class BossController {
     this.contractDamage+=dt
     if(this.contractDamage>=1.35){
       this.contractDamage-=1.35
-      this.g.hurt({id:this.g.uid(),damage:6,name:'永焔の婚約',origin:at(s.b),unblockable:true,knockback:0})
+      this.g.hurt({id:this.g.uid(),damage:6,persistent:true,name:'永焔の婚約',origin:at(s.b),unblockable:true,knockback:0})
     }
   }
   // Only the grounded trunk blocks locomotion. A hunter can still pass under
@@ -159,7 +163,7 @@ export class BossController {
     bound(next,field,.44)
     // Sliding along the wall leaves an exit on either side of a charge.
     if(distance(next,b)-d<push*.46){
-      const sign=Math.sin(yaw-b.yaw)<0?-1:1
+      const sign=Math.sin(yaw-(p.yaw??b.yaw))<0?1:-1
       const side=forward(p,yaw+Math.PI*.5*sign,push)
       bound(side,field,.44)
       if(distance(side,b)>distance(next,b)){Object.assign(p,side);return}
@@ -176,8 +180,24 @@ export class BossController {
     this.observe(dt)
     this.separate(dt)
     b.hit=Math.max(0,b.hit-dt)
+    const cfg=this.def.resolve
+    if(b.down>0){
+      b.down=Math.max(0,b.down-dt)
+      this.cast=undefined;this.forced=false;this.chained=false;this.zones.length=0
+      this.neutral(dt,false)
+      b.stun=0;b.stage='down';b.warning='崩壊';this.ready=time+.24
+      if(b.down<1e-7){b.down=0;b.posture=cfg.max;b.resist=cfg.resist;b.warning=''}
+      return
+    }
+    b.resist=Math.max(0,b.resist-dt)
     this.contract(dt)
     tickHazards(this.g,this.zones,dt)
+    if(b.stagger>0){
+      b.stagger=Math.max(0,b.stagger-dt)
+      this.cast=undefined;this.forced=false;this.chained=false;this.ready=time+.17
+      this.neutral(dt,false);b.stage='stagger';b.warning='弾き'
+      return
+    }
     if(b.stun>0){
       b.stun=Math.max(0,b.stun-dt)
       this.cast=undefined;this.forced=false;this.chained=false;this.ready=time+.4
@@ -187,10 +207,15 @@ export class BossController {
     const cast=this.cast
     if(!cast){this.decide(dt);return}
     cast.tick(dt)
+    if(cast.winding&&cfg.parry.includes(cast.id)){
+      const open=cast.a>=-cfg.window
+      b.parry={uid:cast.uid,open,progress:Math.min(1,cast.t/Math.max(.01,cast.move.windup-cfg.window))}
+      if(open&&cast.once('cue')&&this.g.s.controls?.cue)this.g.sound('parry-cue')
+    }else b.parry=undefined
     if(cast.done){
       this.previous=this.forced?'':cast.id
       this.forced=false;this.cast=undefined
-      this.ready=time+(b.black?.07:.21)+.15*this.g.rng()
+      this.ready=time+(b.black?.09:cfg.rest)+(cast.move.damage>=40?.18:0)+.13*this.g.rng()
       this.neutral(dt,false)
       return
     }

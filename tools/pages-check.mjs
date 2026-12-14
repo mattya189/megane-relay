@@ -36,9 +36,9 @@ try{
   await cmd('team');await cmd('resetTeam')
   for(const key of list)await cmd('select',key)
   await cmd('commitTeam');await cmd('deploy',id);await mode('battle')
-  // Fire the retreat from idle. Quick shot has a 450ms recovery and the input buffer is 200ms.
+  // Direct selection works on production paths without the development API.
   if(id==='measurpent'){
-   await page.keyboard.press('e')
+   await page.keyboard.press('1')
    await page.waitForFunction(()=>document.querySelector('.cycle span b')?.textContent==='玉')
   }
   await page.keyboard.press('j')

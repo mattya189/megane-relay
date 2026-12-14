@@ -3,26 +3,47 @@ import { skillView } from '../core/player'
 import type { State, Metrics, Input, Options } from '../types'
 import { icon } from './art'
 import { command, keys, skills, thumb, time, letters } from './fragments'
+import { standby,relayTiming } from '../core/switching'
+import type { ControlOptions } from '../types'
 import { Controls } from './input'
 
 const skillIcon={gain:'＋',cost:'−',free:'◆'}
 const lesson=[
   '',
-  '前へ進み、斬撃でポイントを獲得',
-  '溜め斬りを長押しで使い切ろう',
-  '残り 0 PT で自動交代',
-  '旋刃暴走と同時に太刀で攻撃',
-  '近接を続けて編成。交代後3秒以内の命中を3回つなぐと追撃！',
+  '左で移動、右の通常攻撃で一撃！',
+  '回避で離れるか、ガードを押し続けよう',
+  '右の顔をタップして交代（PCは1・2）',
+  '技1で合計300 PT消費。通常攻撃で補給',
+  '金枠の顔で交代。終末技と始動技が出る',
+  '命中直前に回避。光った通常攻撃で反撃',
+  '金の輪が重なる時に攻撃を当てて弾こう',
+  '敵HPの下のゲージを削り切ると4秒ダウン',
+  '攻撃直後の交代で追撃。15秒以内に3人が命中で連携！',
 ]
 const skillMarkup = skills.map(key=>`<button class="action" data-action="${key}"><kbd>${keys[key]}</kbd><i></i><span></span><small></small></button>`).join('')
 const defense = (action:'dodge'|'guard'|'potion',text:string) => `<button class="action" data-action="${action}"><kbd>${keys[action]}</kbd>${icon(action)}<span>${text}</span></button>`
-const controls = `<div class="actions">
+export const actionPad = `<div class="actions">
+  ${[1,2].map(i=>`<button class="swap-face" data-action="swap${i}"><kbd>${i}</kbd><span></span><i></i><b>⇄</b></button>`).join('')}
   ${skillMarkup}${defense('dodge','回避')}${defense('guard','ガード')}${defense('potion','薬 ×5')}
-</div>
+</div>`
+const controls = actionPad+`
 <button data-action="lock" class="hud-btn" aria-label="照準" title="照準 Q">${icon('train')}</button>
 <button data-action="pause" class="hud-btn" aria-label="一時停止" title="一時停止 Esc">${icon('pause')}</button>
 <div class="stickzone"></div><div class="stick"><i></i></div>`
 
+export function padSettings(root:HTMLElement,c:ControlOptions){
+  root.style.setProperty('--pad',String(c.buttonSize))
+  root.style.setProperty('--opacity',String(c.opacity))
+  root.querySelector<HTMLElement>('[data-action=swap2]')!.hidden=c.simple
+  for(const button of root.querySelectorAll<HTMLElement>('.actions button')){
+    const pt=c.positions[button.dataset.action!]
+    button.classList.toggle('custom',!!pt)
+    if(pt){
+      button.style.setProperty('--px',pt.x*100+'%')
+      button.style.setProperty('--py',pt.y*100+'%')
+    }
+  }
+}
 function meter(cls:string,text:string) {
   return `<div class="meter ${cls}"><div></div><small class="en">${text}</small><b class="en"></b></div>`
 }
@@ -42,40 +63,40 @@ export class Hud {
   private skillButtons: {el:HTMLElement;icon:HTMLElement;name:HTMLElement;cost:HTMLElement}[]
   private lastHero=''
   private tutorialStep=-1
-  private waitingForCharge=false
+  private faces:HTMLElement[]=[]
   private lastUpdate=-1
   private lastDebug=-1
-  private lastTerm=''
-  private team=''
   private cache:Partial<State>={}
   private debugOpen=false
 
   constructor(private readonly root:HTMLElement,pause:()=>void) {
     root.innerHTML=`<div class="vitals">
-        ${meter('hp','HP')}${meter('pts','PT')}${meter('st','')}
+        ${meter('hp','HP')}${meter('pts','PT')}<div class="under-pt">${meter('st','')}${meter('ready','')}</div>
         <div class="cycle"></div>
         <div class="link"><div><i></i><i></i><i></i></div><span class="en"></span></div>
         <div class="terminal-bar"></div>
       </div>
       <div class="clock en">${icon('time')}<span></span></div>
-      <div class="enemy"><div class="enemy-title"><span></span><small></small></div>${meter('boss-hp','')}<p></p></div>
+      <div class="enemy"><div class="enemy-title"><span></span><small></small></div>${meter('boss-hp','')}${meter('posture','')}<p></p></div>
       <div class="lesson"></div><div class="contract"></div><div class="status"></div>
       <div class="debug-tools">${command('debug','検証','hud-btn')}</div>
       <div class="drill" hidden></div>
       ${controls}`
-    for(const key of ['vitals','hp','pts','st','cycle','link','clock','enemy','boss-hp','lesson','contract','status','debug-tools','drill','terminal-bar']) this.els[key]=root.querySelector('.'+key)!
+    for(const key of ['ready','posture','vitals','hp','pts','st','cycle','link','clock','enemy','boss-hp','lesson','contract','status','debug-tools','drill','terminal-bar']) this.els[key]=root.querySelector('.'+key)!
     this.els.lock=root.querySelector('[data-action=lock]')!
     this.els.potion=root.querySelector('[data-action=potion] span')!
     this.skillButtons=skills.map(key=>{
       const el=root.querySelector<HTMLElement>('[data-action='+key+']')!
       return {el, icon:el.querySelector('i')!,name:el.querySelector('span')!,cost:el.querySelector('small')!}
     })
+    this.faces=Array.from(root.querySelectorAll('.swap-face'))
     this.input=new Controls(root,pause)
   }
 
   start(options:Options,sensitivity:number) {
-    this.lastHero=''; this.lastUpdate=-1; this.lastDebug=-1; this.lastTerm=''; this.team=''
+    this.lastHero=''; this.lastUpdate=-1; this.lastDebug=-1;
     this.tutorialStep=-1; this.cache={}; this.debugOpen=false
+    if(options.controls)padSettings(this.root,options.controls)
     const m=monsters[options.monster]
     this.els.enemy.querySelector('span')!.textContent=m.name
     this.els['terminal-bar'].textContent=''
@@ -97,20 +118,7 @@ export class Hud {
   }
 
   hide() { this.input.enable(false); this.root.hidden=true }
-  // Keep the tutorial from spending its last PT before the first successful hit.
-  // The regular battle always receives the unmodified edge and hold sets.
-  sample():Input {
-    const sample=this.input.sample()
-    if(this.tutorialStep>=1 && this.tutorialStep<=3) {
-      const allowed=(k:string)=>k==='attack' || (k==='main'&&this.tutorialStep===2)
-      sample.pressed=sample.pressed.filter(allowed)
-      sample.held=sample.held.filter(allowed)
-      // The lesson advances on impact, before the first slash can branch.
-      // A held K at this instant should reach the first legal charge window.
-      if (this.waitingForCharge && sample.held.includes('main') && !sample.pressed.includes('main')) sample.pressed.push('main')
-    }
-    return sample
-  }
+  sample():Input {return this.input.sample()}
   toggleDebug() { this.debugOpen=!this.debugOpen; this.els.drill.hidden=!this.debugOpen }
   choice(what:string) { return this.els.drill.querySelector<HTMLSelectElement>('select[name='+what+']')!.value }
 
@@ -123,31 +131,41 @@ export class Hud {
     this.lastHero=p.id
     if (heroChange || this.cache.index!==s.index) {
       this.cache.index=s.index
-      this.team=s.team.map((_,n)=>s.team[(n+s.index)%3]).map(id=>characters[id].name).join(' → ')
-      ui.cycle.innerHTML=[0,1,2].map((n)=>{
-        const i=(n+s.index)%3,c=characters[s.team[i]]
-        return `<span>${thumb(c)}<i class="en">${letters[i]}</i><b>${c.name}</b></span>`
-      }).join('›')
+      const c=characters[p.id]
+      ui.cycle.innerHTML=`<span>${thumb(c)}<i class="en">${letters[s.index]}</i><b>${c.name}</b></span>`
+      standby(s).forEach((slot,n)=>{
+        const button=this.faces[n],hero=characters[s.team[slot]]
+        button.querySelector('span')!.innerHTML=thumb(hero)
+        button.setAttribute('aria-label',hero.name+'へ交代')
+        button.dataset.hero=hero.id
+      })
     }
     showMeter(ui.hp,p.hp,130,Math.ceil(p.hp)+' / 130')
     ui.hp.classList.toggle('danger',p.hp<35)
     showMeter(ui.pts,s.points,1000,Math.floor(s.points)+' / 1000')
     showMeter(ui.st,p.stamina,100)
-    const lit=s.effects.some(e=>e.kind==='link'&&e.text==='TRIPLE RELAY')?3:s.link
-    if (this.cache.link!==lit) {
-      this.cache.link=lit
-      Array.from(ui.link.querySelectorAll('i')).forEach((el,i)=>el.classList.toggle('lit',i<lit))
-      ui.link.classList.toggle('complete',lit===3)
+    const charged=s.chargeSpent>=relayTiming.threshold
+    showMeter(ui.ready,s.chargeSpent,relayTiming.threshold)
+    ui.ready.classList.toggle('gold',charged)
+    showMeter(ui.posture,b.posture,monsters[b.id].resolve.max)
+    ui.posture.classList.toggle('resist',b.resist>0)
+    if(b.down>0)showMeter(ui.posture,b.down,monsters[b.id].resolve.down)
+    ui.posture.classList.toggle('broken',b.down>0)
+    const complete=s.pulse>0
+    ui.link.querySelectorAll('i').forEach((el,i)=>el.classList.toggle('lit',complete||s.time-s.contributed[i]<relayTiming.linkWindow))
+    ui.link.classList.toggle('complete',complete)
+    setText(ui.link.lastElementChild as HTMLElement,charged?'強化 ⇄':s.chargeSpent?Math.min(relayTiming.threshold,s.chargeSpent)+' / '+relayTiming.threshold:'')
+    for(const button of this.faces){
+      button.classList.toggle('cooling',s.switchCd>0)
+      button.classList.toggle('quick',s.quick&&!s.switchCd)
+      button.classList.toggle('charged',charged)
+      button.classList.toggle('lesson-guide',s.tutorial===3||s.tutorial===5)
+      setText(button.querySelector('i')!,s.switchCd>0?s.switchCd.toFixed(1):'')
     }
-    ui.link.classList.toggle('active',s.linkWindow>0)
-    const cd=s.switchCd>0?'交代 '+s.switchCd.toFixed(1)+'s':''
-    const combo=s.linkWindow>0?'一撃で連携 '+s.linkWindow.toFixed(1)+'s':lit===3?'TRIPLE RELAY':s.link?'LINK '+s.link+' / 3':''
-    setText(ui.link.lastElementChild as HTMLElement,[s.pending?'交代待機':cd,combo].filter(Boolean).join('　'))
-    const term=s.terminals.map(t=>t.name+' '+(Math.max(0,t.duration-t.elapsed)).toFixed(1)+'s').join(' / ')
-    if(this.lastTerm!==term) {ui['terminal-bar'].textContent=term; this.lastTerm=term}
-    setText(ui.clock.lastElementChild as HTMLElement,time(s.time))
+
+    setText(ui.clock.lastElementChild as HTMLElement,time(s.elapsed||s.time))
     showMeter(ui['boss-hp'],b.hp,b.maxHp)
-    const statuses=[b.shield>0?'防御':'',b.black?'黒婚':'',b.stun>0?'気絶':'',s.mark>0?'刻印':'',s.analysis>0?'分析':'',s.chain>0?'起爆 '+s.stacks:''].filter(Boolean)
+    const statuses=[b.shield>0?'防御':'',b.black?'黒婚':'',b.down>0?b.down.toFixed(1)+'s':b.stun>0?'気絶':'',s.mark>0?'刻印':'',s.analysis>0?'分析':'',s.chain>0?'起爆 '+s.stacks:''].filter(Boolean)
     setText(ui.enemy.querySelector('small')!,statuses.join('　'))
     setText(ui.enemy.querySelector('p')!,b.warning)
     setText(ui.contract,s.contract>0?(s.contractWarning?'距離を戻せ！ ':'婚約中 ')+'4〜10 m　'+s.contract.toFixed(1)+'s':'')
@@ -161,28 +179,31 @@ export class Hud {
       const view=skillView(s,key)
       const {el,icon,name,cost}=this.skillButtons[i]
       if(el.dataset.type!==view.type) el.dataset.type=view.type
-      if(el.getAttribute('aria-disabled')!==String(view.disabled)) el.setAttribute('aria-disabled',String(view.disabled))
-      setText(icon,skillIcon[view.type])
-      setText(name,view.name)
+      const counter=key==='attack'&&s.counterUntil>s.time
+      const disabled=String(!counter&&view.disabled)
+      if(el.getAttribute('aria-disabled')!==disabled) el.setAttribute('aria-disabled',disabled)
+      setText(icon,(i?'技'+i+' ':'')+skillIcon[view.type])
+      el.classList.toggle('counter',counter)
+      setText(name,counter?'反撃':view.name)
       name.classList.toggle('long',view.name.length>5)
-      setText(cost,(view.cd??0)>0?view.cd!.toFixed(1)+'s':view.amount||'')
-      const lessonKey=s.tutorial===1||s.tutorial===4?'attack':s.tutorial===2?'main':''
+      setText(cost,counter?'':(view.cd??0)>0?view.cd!.toFixed(1)+'s':view.amount||'')
+      const lessonKey=[1,6,7].includes(s.tutorial)?'attack':s.tutorial===4?'main':''
       el.classList.toggle('lesson-guide',lessonKey===key)
       el.classList.toggle('charging',p.charge>0 && el.classList.contains('held'))
     }
-    this.waitingForCharge=s.tutorial===2 && p.pose!=='charge'
     if(s.tutorial!==this.tutorialStep) {
       this.tutorialStep=s.tutorial
       this.root.dataset.step=String(s.tutorial)
-      const step=Math.min(5,s.tutorial)
-      ui.lesson.innerHTML=step>0?`<b class="en">${step} / 5</b>${lesson[step]}${command('skip',step===5?'練習終了':'スキップ')}`:''
+      const step=Math.min(9,s.tutorial)
+      ui.lesson.innerHTML=step>0?`<b class="en">${step} / 9</b>${lesson[step]}${step<9?command('nextLesson','次へ'):''}${command('skip',step===9?'終了':'退出')}`:''
     }
     if(this.debugOpen && s.time-this.lastDebug>.16) {
       this.lastDebug=s.time
+      const term=s.terminals.map(t=>t.name+' '+(Math.max(0,t.duration-t.elapsed)).toFixed(1)+'s').join(' / ')
       const rows=[
-        this.team,
-        'HP '+p.hp.toFixed(1)+'　PT '+s.points+'　予約 '+(s.pending?'あり':'なし')+'　交代 '+s.switchCd.toFixed(1)+'s',
-        '終末 '+(term||'なし')+'　DPS '+(Object.values(s.totals).reduce((a,x)=>a+x,0)/Math.max(.01,s.time)).toFixed(1),
+        s.team.map((id,i)=>(s.index===i?'▶ ':'')+characters[id].name).join('　'),
+        'HP '+p.hp.toFixed(1)+'　PT '+s.points+'　強化 '+s.chargeSpent+'　交代 '+s.switchCd.toFixed(1)+'s',
+        '終末 '+(term||'なし')+'　DPS '+(Object.values(s.totals).reduce((a,x)=>a+x,0)/Math.max(.01,s.elapsed||s.time)).toFixed(1),
         s.team.map(id=>characters[id].name+' '+Math.round(s.totals[id]||0)).join('　'),
         'FPS '+Math.round(metrics.fps)+'　メモリ '+(metrics.memory>0?Math.round(metrics.memory)+' MB':'取得不可'),
         '描画 '+metrics.calls+'回 / '+metrics.objects+'個 / '+Math.round(metrics.triangles/1000)+'k 三角形',

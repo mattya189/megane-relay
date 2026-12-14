@@ -14,18 +14,17 @@ export class Summons {
   private pools=new Map<number,Pool>()
   private session?:State
   get assets(){return this.session?paths:[]}
-  private begin(s:State){
-    if(!s.team.some(id=>(characters[id]?.base??id)==='mimic'))return
+  async prepare(s:State){
     this.session=s
-    paths.forEach((path,i)=>{
-      void loadGLB(path).then(({scene})=>{
+    if(!s.team.some(id=>(characters[id]?.base??id)==='mimic'))return
+    await Promise.all(paths.map((path,i)=>{
+      return loadGLB(path).then(({scene})=>{
         if(this.session!==s){disposeTree(scene);return}
         this.pools.set(megane[meganeColors[i]].color,{origin:scene,copies:[],cursor:0})
       }).catch(()=>{/* The FX renderer keeps a matching colored orb if offline. */})
-    })
+    }))
   }
   frame(s:State){
-    if(!this.session)this.begin(s)
     for(const pool of this.pools.values()){
       for(let i=0;i<pool.cursor;i++)pool.copies[i].visible=false
       pool.cursor=0

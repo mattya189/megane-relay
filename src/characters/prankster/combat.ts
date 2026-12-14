@@ -31,7 +31,7 @@ function shot(c:PlayerController,key:Key,stage=0,linked=false){
   let exploded=false
   c.aim()
   const duration=scatter?m.duration:strike.windup+strike.active+strike.recovery
-  c.start({name,combo:i,duration,clip:scatter?id:linked?'quickRelease':undefined,
+  c.start({name,combo:i,duration,release:times.at(-1),clip:scatter?id:linked?'quickRelease':undefined,
     windup:scatter?undefined:strike.windup,active:scatter?undefined:strike.active,
     next:key==='attack'?'shot':undefined,link:key==='attack'?strike.windup:undefined,dodge:scatter?undefined:strike.windup+strike.active+.06+(charged?0:.06),
     onStep(t,prev){
@@ -84,7 +84,7 @@ export default {
       const m=linked?sidePlant:firecrackerDash
       const angle=c.heading()
       c.aim()
-      // Extra charges only expedite the handoff. Each plant still applies a
+      // Extra charges build the next enhanced relay. Each plant still applies a
       // single damage bonus and a single multiplier to the next shot.
       let placed=false,paid=cost,pulse:number=config.hold
       let holding=c.held.includes(key)
@@ -111,7 +111,7 @@ export default {
           c.vars.armed=c.now+(rear||perfect?9.25:8)
           if(c.frame)c.frame.next='plant'
           c.fx('burst',c.target(c.p),0xff6744,1,.22);c.g.sound('guard-raise')
-        },end:()=>{if(c.s.pending)c.vars.armed=0}})
+        }})
     }else if(key==='third'){
       if(!c.stamina(8))return
       c.lock(key);shot(c,key)

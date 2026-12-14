@@ -121,12 +121,16 @@ export class Cast {
   /** The player position is a centre. Add a small foot radius only at impact. */
   hit(touches:boolean,key='primary',damage=this.move.damage,options:Partial<Hurt>={}){
     if(!this.active||!touches||damage<=0||!this.once('hit-'+key))return false
-    return this.g.hurt({id:this.uid+'-'+key,name:this.move.name,damage,origin:at(this.b),...options})
+    return this.g.hurt({id:this.uid+'-'+key,cast:this.uid,name:this.move.name,damage,origin:at(this.b),...options})
   }
-  circle(p:Vec,r:number){return distance(this.p,p)<=r+.24}
-  line(a:Vec,b:Vec,width:number){return segmentDistance(this.p,a,b)<=.5*width+.24}
-  fan(p:Vec,r:number,yaw:number,arc:number){return this.circle(p,r)&&Math.abs(wrap(yawTo(p,this.p)-yaw))<=arc/2+.035}
-  shell(p:Vec,r:number,width:number){return Math.abs(distance(p,this.p)-r)<width*.5+.24}
+  private test(shape:(v:Vec)=>boolean){
+    const p=this.p
+    return shape(p)||!!(p.pose==='dodge'&&(p.pt??0)<=.2&&p.evadeOrigin&&shape(p.evadeOrigin))
+  }
+  circle(p:Vec,r:number){return this.test(v=>distance(v,p)<=r+.24)}
+  line(a:Vec,b:Vec,width:number){return this.test(v=>segmentDistance(v,a,b)<=.5*width+.24)}
+  fan(p:Vec,r:number,yaw:number,arc:number){return this.test(v=>distance(v,p)<=r+.24&&Math.abs(wrap(yawTo(p,v)-yaw))<=arc/2+.035)}
+  shell(p:Vec,r:number,width:number){return this.test(v=>Math.abs(distance(p,v)-r)<width*.5+.24)}
   disc(p:Vec,r:number,color=warnColor,yaw?:number,arc?:number){
     if(this.paint)this.g.fx({kind:'warn',...at(p),radius:r,color,life:.11,yaw,arc,owner:this.uid})
   }
@@ -163,7 +167,7 @@ export function tickHazards(g:Game,zones:Hazard[],dt:number){
     }
     if(z.next<=0&&segmentDistance(g.s.p,z.a,z.b)<z.radius){
       z.next=.88
-      if(!dealt){g.hurt({id:g.uid(),name:'残り火',damage:z.damage,origin:z.a,knockback:0});dealt=true}
+      if(!dealt){g.hurt({id:g.uid(),persistent:true,name:'残り火',damage:z.damage,origin:z.a,knockback:0});dealt=true}
     }
   }
 }

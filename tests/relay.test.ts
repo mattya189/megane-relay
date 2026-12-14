@@ -29,29 +29,28 @@ test('336 ordered teams consume a real skill in every slot, preserve states, and
    assert.equal(s.p.id,hero)
    // Reload just enough points via the grant service. The actual input, kit,
    // hit frames, cooldown and terminal use the same fixed steps as the browser.
-   const credit=hero==='flare'?250:hero==='tachi'?200:100
-   game.gain(credit,'setup')
-   s.p.z=2.15;s.p.x=0;s.p.yaw=Math.PI
-   s.analysis=hero==='tama'?1.5:8; s.contract=10
+   game.gain(1000,'setup')
+   s.p.z=3.4;s.p.x=0;s.p.yaw=Math.PI
+   s.analysis=8; s.contract=1.1
    const key=hero==='prankster'?'sub':'main'
    const desc=team.join('>')+' '+hero
-   let i=0
-   for(;i<545&&s.turn===k;i++){
-    const hp=s.p.hp
-    game.step({...emptyInput(),pressed:i===0?[key]:[],held:i<48?[key]:[]})
-    if(s.turn!==k)assert.equal(s.p.hp,hp,desc)
-   }
+   const start=s.pointsSpent
+   run(game,155,key,hero==='prankster'?40:80)
+   assert.equal(s.turn,k,desc)
+   assert.ok(s.pointsSpent>start,desc)
+   if(s.chargeSpent<300)game.spend(300-s.chargeSpent,'setup')
+   const left=s.points
+   run(game,1,k===1?'swap2':'swap1')
    assert.equal(s.turn,k+1,desc+' '+JSON.stringify(s.log.slice(-3)))
    assert.equal(s.p.id,team[(k+1)%3])
-   assert.ok(s.contract>0); if(hero!=='tama')assert.ok(s.analysis>0)
+   assert.ok(s.analysis>0)
    assert.equal(s.terminalCount,k+1)
-   assert.equal(s.switchCd,3)
-   assert.equal(s.p.invincible,.35)
-   assert.equal(s.points,0);assert.equal(s.p.potions,2)
-   assert.equal(s.pending,false);assert.equal(s.p.pose,'idle')
+   assert.equal(s.switchCd,1.5)
+   assert.equal(s.p.invincible,0)
+   assert.equal(s.points,left);assert.equal(s.p.potions,2)
+   assert.equal(s.chargeSpent,0);assert.equal(s.p.move,characters[s.p.id].relay.entry.name)
    run(game,241)
    assert.equal(s.terminals.length,0)
-   assert.equal(s.points,0)
    assert.equal(s.turn,k+1)
   }
   assert.equal(s.index,0)
@@ -59,19 +58,17 @@ test('336 ordered teams consume a real skill in every slot, preserve states, and
  }
  assert.equal(count,336)
 })
-test('positive→zero is the only ordinary trigger. A hit does not cancel it; no extra turns after zero',()=>{
+test('zero balance permits combat, cooldown and held inputs never force a switch',()=>{
  const b=practice(),s=b.s
  assert.equal(s.points,1000);assert.equal(s.p.hp,130);assert.equal(s.p.potions,5)
- const old=event(b)
- b.spend(4000,'finish');b.hit(old);assert.ok(s.pending)
- b.step()
- assert.equal(s.turn,1);assert.equal(s.terminalCount,1)
- b.hit(event(b,{turn:0,owner:old.owner}));assert.equal(s.points,0)
- b.hit(event(b));assert.equal(s.points,100)
- b.spend(100,'finish');assert.ok(s.pending)
- run(b,179);assert.equal(s.turn,1)
- b.step();assert.equal(s.turn,2)
- run(b,400);assert.equal(s.turn,2);assert.equal(s.terminalCount,2)
+ b.spend(4000,'finish');run(b,160)
+ assert.equal(s.turn,0);assert.equal(s.chargeSpent,1000)
+ run(b,55,'attack');assert.ok(s.points>0)
+ run(b,1,'swap2')
+ assert.equal(s.index,2);assert.equal(s.terminalCount,1)
+ const n=s.points
+ b.hit(event(b,{turn:0,owner:s.team[0]}));assert.equal(s.points,n)
+ run(b,180, 'swap1',180);assert.equal(s.turn,1)
 })
 test('real damage, shield and overkill set rewards. No duplicate or terminal farming',()=>{
  const b=practice('greatsword',0)
@@ -85,8 +82,8 @@ test('real damage, shield and overkill set rewards. No duplicate or terminal far
  assert.throws(()=>new Battle({...defaults,team:['flare','flare','sniper']}))
 })
 test('all terminal effects, exact caps and cleanup including lethal self damage',()=>{
- for(const [id,max] of Object.entries({flare:260,greatsword:300,tachi:280,mimic:360,tama:420,reaper:600,sniper:0,prankster:0})){
-  const b=practice(id),s=b.s;b.spend(1000,'finish');b.step()
+ for(const [id,max] of Object.entries({flare:260,greatsword:300,tachi:280,mimic:360,tama:420,reaper:600,sniper:25,prankster:0})){
+  const b=practice(id),s=b.s;b.spend(1000,'finish');run(b,1,'swap1')
   assert.equal(s.terminals.length,1);assert.equal(s.terminals[0].spent,1000)
   assert.equal(s.terminals[0].name,terminals[id].name)
   run(b,245)
@@ -95,7 +92,7 @@ test('all terminal effects, exact caps and cleanup including lethal self damage'
   if(id==='tama')assert.equal(s.p.hp,123.5)
  }
  const b=practice('tama')
- b.s.p.hp=6.5;b.spend(1000,'finish');run(b,52)
+ b.s.p.hp=6.5;b.spend(1000,'finish');run(b,52,'swap1')
  assert.equal(b.s.outcome,'lose');assert.equal(b.s.terminals.length,0)
 })
 test('flash resistance, non-recursive chain detonations and marked analysis',()=>{
@@ -103,25 +100,27 @@ test('flash resistance, non-recursive chain detonations and marked analysis',()=
  b.drill('terminal','prankster');run(b,32);assert.ok(b.s.b.stun>2.4)
  run(b,165);b.drill('terminal','prankster');run(b,33);assert.ok(b.s.b.stun>1&&b.s.b.stun<1.3)
  const r=practice('sniper',100)
- r.spend(100,'shoot');run(r,13);assert.equal(r.s.stacks,8)
+ r.spend(100,'shoot');run(r,1,'swap1');r.drill('terminal','sniper');run(r,13);assert.equal(r.s.stacks,8)
  r.s.mark=8;r.s.analysis=8;r.hit(event(r));assert.equal(r.s.points,225)
  assert.equal(r.s.stacks,7);assert.equal(r.s.totals.sniper,25)
  r.hit(event(r));assert.equal(r.s.stacks,7)
  for(let i=0;i<12;i++){run(r,22);r.hit(event(r))}
  assert.equal(r.s.stacks,0);assert.equal(r.s.totals.sniper,200)
 })
-test('three consecutive handoffs trigger one non-generating bonus, expired link resets',()=>{
- const b=practice(),s=b.s,cues:string[]=[]
+test('three unique contributors in any order, no switch-only rewards, rolling expiry and cooldown',()=>{
+ const b=practice('greatsword',0),s=b.s,cues:string[]=[]
  b.onSound=id=>{if(id.startsWith('relay-'))cues.push(id)}
- for(let i=0;i<3;i++){
-  b.spend(1000,'test');b.step();b.hit(event(b));run(b,181)
-  assert.equal(s.points,100)
+ for(let i=0;i<6;i++)run(b,92,i%2?'swap1':'swap2')
+ assert.equal(s.tripleCount,0);assert.equal(s.points,0)
+ for(const key of ['swap2','swap2','swap1'] as const){
+   b.hit(event(b));run(b,92,key)
  }
- assert.equal(s.log.filter(e=>e.name==='トリプルリレー').length,1)
- assert.equal(s.tripleCount,1)
+ assert.equal(s.log.filter(e=>e.name==='トリプルリレー'&&e.kind==='damage').length,1)
+ assert.equal(s.tripleCount,1);assert.equal(s.points,450)
  assert.deepEqual(cues,['relay-1','relay-2','relay-3'])
- b.spend(1000,'test');b.step();b.hit(event(b));run(b,182)
- assert.equal(s.link,1);b.spend(1000,'test');run(b,185);assert.equal(s.link,0)
+ b.hit(event(b));assert.equal(s.link,0)
+ run(b,1200);b.hit(event(b));assert.equal(s.link,1)
+ run(b,905);assert.equal(s.link,0)
 })
 test('only practice options change resources, and fixed points never auto-chain',()=>{
  const g=new Battle({...defaults,points:0,enemyOff:true,noCd:true})
@@ -132,8 +131,8 @@ test('only practice options change resources, and fixed points never auto-chain'
 test('extra dev registry entries can compose, cast, dispatch and win without modifying the engine',()=>{
  const q=quests['dev-trial'],team=['dev-sword','flare','tachi']
  assert.ok(monsters[q.monster].dev)
- const b=new Battle({team,monster:q.monster,field:q.field,seed:21,training:true,points:100,enemyOff:true})
- b.s.p.z=1.15;run(b,125,'main');assert.equal(b.s.p.id,'flare')
+ const b=new Battle({team,monster:q.monster,field:q.field,seed:21,training:true,points:300,enemyOff:true,fixedEnemyHp:true})
+ b.s.p.z=1.15;run(b,150,'main',80);run(b,40,'swap1');assert.equal(b.s.p.id,'flare')
  assert.ok(b.s.log.some(e=>e.name==='試験・残光波'&&e.kind==='damage'))
- run(b,700,'attack',700);assert.equal(b.s.outcome,'win')
+ b.s.options.fixedEnemyHp=false;run(b,700,'attack',700);assert.equal(b.s.outcome,'win')
 })

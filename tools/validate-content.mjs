@@ -85,6 +85,26 @@ unique([...Object.keys(characters), ...Object.keys(monsters)], 'preview')
 for (const c of Object.values(characters)) {
   const ctx = 'characters/' + c.id
   check(populated(c.role) && nonnegative(c.gain) && positive(c.speed), ctx + ' invalid role, gain or speed')
+  const profile=c.relay
+  for(const file of profile?.sounds??[])asset('audio/'+file+'.wav',ctx)
+  for(const flow of [profile?.normal,profile?.technique,...Object.values(c.skills??{})]){
+    if(flow?.impactSound)asset('audio/'+flow.impactSound+'.wav',ctx)
+    if(flow?.impactColor!=null)check(color(flow.impactColor),ctx+' invalid hit color')
+  }
+  check(positive(profile?.pace),ctx+' missing relay pace')
+  for(const key of ['normal','technique']){
+    const flow=profile?.[key]
+    check(positive(flow?.posture)&&nonnegative(flow?.assist)&&nonnegative(flow?.parryRange)
+      &&positive(flow?.gainCap)&&positive(flow?.stop)&&flow.stop<=.12,ctx+' invalid '+key+' combat tuning')
+  }
+  for(const key of ['entry','counter']){
+    const art=profile?.[key]
+    check(populated(art?.name)&&positive(art?.range)&&positive(art?.power)&&nonnegative(art?.dash)
+      &&color(art?.color)&&['cleave','flank','bite','draw','fire','scatter','toxin','pierce'].includes(art?.style)
+      &&(art.hits==null||Number.isInteger(art.hits)&&art.hits>0&&art.hits<=10),ctx+' invalid '+key)
+    if(art?.sound)asset('audio/'+art.sound+'.wav',ctx)
+    if(art?.voice)asset('audio/'+art.voice+'.wav',ctx)
+  }
   reference(c, 'terminal', terminals, ctx)
   const kit = catalog.playerKits[c.id] ?? catalog.playerKits[c.base ?? '']
   check(typeof kit?.run === 'function', ctx + ' missing combat.ts or base Kit')
@@ -92,7 +112,9 @@ for (const c of Object.values(characters)) {
   for (const key of ['attack', 'main', 'sub', 'third']) {
     const s = c.skills?.[key]
     check(populated(s?.name) && populated(s?.desc) && ['gain', 'cost', 'free'].includes(s?.type), ctx + ' invalid ' + key)
-    for (const k of ['cost', 'gain', 'cd']) if (s?.[k] != null)
+    for (const [k,v] of Object.entries(s?.windows??{}))
+      check(['attack','skill','guard','dodge','swap','move','quick'].includes(k)&&nonnegative(v),ctx+' invalid cancel window '+k)
+    for (const k of ['cost', 'gain', 'cd','posture','assist','stop','parryRange','gainCap']) if (s?.[k] != null)
       check(nonnegative(s[k]), ctx + ' invalid ' + key + '.' + k)
   }
 }
@@ -107,6 +129,11 @@ for (const m of Object.values(monsters)) {
     check(typeof behavior?.[key] === 'function', ctx + ' missing behavior.' + key)
   const attacks = m.attacks ?? []
   check(attacks.length, ctx + ' no attacks')
+  const r=m.resolve
+  check(positive(r?.max)&&positive(r.down)&&positive(r.resist)&&positive(r.window)&&positive(r.stagger)
+    &&positive(r.tilt)&&nonnegative(r.rest)&&Array.isArray(r.parry),ctx+' invalid posture')
+  for(const id of r?.parry??[])check(attacks.some(a=>a.id===id&&a.windup>=r.window&&a.damage>0),ctx+' invalid parry '+id)
+  for(const id of r?.inviolable??[])check(attacks.some(a=>a.id===id),ctx+' invalid special phase '+id)
   unique(attacks.map(a => a.id), ctx + ' attacks')
   for (const a of attacks) {
     const move = ctx + '/' + a.id

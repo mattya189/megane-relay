@@ -22,7 +22,7 @@ function encounter(id:string,d=5,enemyOff=true) {
   let seed=3169,serial=0
   const g:Game={
     s,uid:()=>String(++serial),rng:()=>((seed=(1664525*seed+1013904223)>>>0)/2**32),
-    hit:()=>0,spend:()=>0,retreat:()=>false,gain:()=>{},sound:()=>{},info:()=>{},
+    hit:()=>0,spend:()=>0,gain:()=>{},sound:()=>{},info:()=>{},
     fx:e=>{fx.add(e.kind);assert.ok([e.x,e.z,e.radius,e.life].every(Number.isFinite))},
     hurt:h=>{contacts.push(h);return true}
   }
@@ -207,11 +207,13 @@ test('Combat / vow damage survives planned retreat and normal relay',()=>{
   for(let i=0;i<96;i++)g.step()
   const s=g.s
   assert.ok(s.contract>9.8)
-  assert.equal(g.retreat(),true)
+  g.step({x:0,z:0,pressed:['swap1'],held:[],look:0})
+  assert.equal(s.turn,1)
   s.p.z=14
   for(let i=0;i<190;i++)g.step()
   assert.ok(s.contractWarning&&s.p.hp<130)
   g.spend(1000,'relay')
+  g.step({x:0,z:0,pressed:['swap2'],held:[],look:0})
   for(let i=0;i<60;i++)g.step()
   assert.equal(s.p.id,'flare')
   assert.ok(s.contractWarning&&s.contract>5.4)

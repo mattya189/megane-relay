@@ -1,5 +1,7 @@
-import type { Action, Circle, Game, Hit, Hurt, Input, Skill, State, Vec } from '../types'
+import type { Action, Circle, Game, Hit, Hurt, Input, Skill, State, Vec, Windows, Flow } from '../types'
 import { characters, playerKits } from '../registry'
+import { perform } from './arts'
+import { reducePosture } from './impact'
 import { record } from './points'
 import { bound, distance, forward, wrap, yawTo } from './math'
 import { clamp, type WeaponStrike } from '../characters/weapon'
@@ -23,6 +25,7 @@ type Frame = {
   name:string; duration:number; pose?:string; clip?:string; combo?:number
   windup?:number; active?:number; dodge?:number; link?:number; next?:string; grace?:number
   onStep?:(age:number,prev:number)=>void; end?:()=>void
+  key?:Key; release?:number; windows?:Partial<Windows>; reach?:number; assistUntil?:number
   counter?:boolean; interruptible?:boolean
 }
 type AttackData = Omit<Hit,'id'|'damage'>
@@ -34,7 +37,7 @@ export function skillView(s:State,key:Key):SkillView {
   const skill=characters[s.p.id].skills[key],cd=s.p.cd[key]??0
   const v:SkillView={...skill,cd,amount:skill.cost?String(skill.cost):'',disabled:s.points<(skill.cost??0)}
   c?.kit.view?.(c,key,v)
-  v.disabled ||= (v.cd??0)>1e-8 || s.pending && (v.type==='cost'||!!v.cost)
+  v.disabled ||= (v.cd??0)>1e-8
   return v
 }
 
@@ -49,12 +52,18 @@ export class PlayerController {
   private guardRecoveryAt=0
   private precise=-1
   private nextGuard=0
+  private guardTap=0
   private previous=''
   private linkUntil=-1
   private comboUntil=-1
   private comboNext=0
   private lastTurn=-1
   private hitEvents=new Set<string>()
+  private defenses=new Set<string>()
+  private acting?:Key
+  private times?:Windows
+  private assist=0
+  private rolled=false
   frame?:Frame
   age=0
   held:Action[]=[]
@@ -74,7 +83,7 @@ export class PlayerController {
   get meter(){return this.s.points}
   get parts(){return this.s.b.parts}
   get b(){return this.s.b}
-  get look(){return this.s.lock?yawTo(this.p,this.target(this.p)):this.p.yaw}
+  get look(){return this.s.controls.aim&&this.s.lock?yawTo(this.p,this.target(this.p)):this.p.yaw}
   get magnitude(){return Math.min(1,Math.hypot(this.input.x,this.input.z))}
   get roll(){return this.kit.roll??9}
   constructor(public readonly g:Game){
@@ -84,10 +93,10 @@ export class PlayerController {
   switch(){
     const p=this.p
     if(!this.slots.has(p.id))this.slots.set(p.id,{ready:{},vars:{}})
-    this.frame=undefined
+    this.frame=undefined;this.times=undefined;this.acting=undefined
     this.age=0
     this.lastTurn=this.s.turn
-    this.previous=''
+    this.previous='';this.guardTap=0
     this.linkUntil=this.comboUntil=this.precise=-1
     this.queue.clear();this.holds.clear()
     p.status=p.move='';p.pose='idle';p.clip=undefined
@@ -97,7 +106,17 @@ export class PlayerController {
   private sync(){
     for(const key of ['attack','main','sub','third'] as const)this.p.cd[key]=this.cooldown(key)
     this.p.status=this.kit.status?.(this)??''
-    this.p.canSwitch=!this.frame
+    this.p.canSwitch=this.can('swap')
+    this.s.quick=!!this.frame&&this.can('quick')&&this.p.canSwitch
+  }
+  can(k:keyof Windows){
+    // Match onStep's actual crossing. An epsilon here can retire a projectile one tick before release.
+    return !this.frame||this.age>=(this.times?.[k]??Infinity)
+  }
+  special(kind:'entry'|'counter'){perform(this,kind)}
+  flow(key:Key):Flow{
+    const {relay,skills}=this.data
+    return {...(key==='attack'?relay.normal:relay.technique),...skills[key]}
   }
   cooldown(key:string){
     return this.s.options.noCd?0:Math.max(0,(this.slot.ready[key]??0)-this.now)
@@ -126,7 +145,17 @@ export class PlayerController {
   move(dt:number,speed:number){
     if(this.magnitude)this.walk(Math.atan2(this.input.x,this.input.z),dt*speed*this.magnitude)
   }
-  aim(){this.p.yaw=this.look}
+  aim(){this.p.yaw=this.s.controls.aim?this.look:this.heading(this.p.yaw)}
+  private assistStep(f:Frame,dt:number){
+    if(!this.assist||!f.reach||!this.s.controls.approach)return
+    const part=this.target(this.p),gap=distance(this.p,part)-part.r
+    const yaw=yawTo(this.p,part),angle=wrap(yaw-this.p.yaw)
+    if(gap>f.reach+this.assist+.28||gap<.86||Math.abs(angle)>1.15)return
+    const time=f.assistUntil??f.windup??.18
+    if(this.age>=time)return
+    const step=Math.min(this.assist,Math.max(0,gap-Math.max(1,f.reach*.65)),this.assist*dt/Math.max(dt,time-this.age))
+    this.walk(this.s.controls.aim?yaw:this.p.yaw,step);this.assist-=step
+  }
   heading(defaultYaw=this.look){return this.magnitude>.13?Math.atan2(this.input.x,this.input.z):defaultYaw}
   travel(age:number,prev:number,total:number,from:number,to:number,yaw=this.p.yaw){
     this.walk(yaw,total*(clamp((age-from)/(to-from))-clamp((prev-from)/(to-from))))
@@ -174,7 +203,7 @@ export class PlayerController {
   source(key:Key,name:string,gain?:number,ranged=false):AttackData{
     const skill=this.data.skills[key]
     const multiplier=gain??skill.gain??(skill.type==='cost'?0:1)
-    return {owner:this.p.id,turn:this.s.turn,gain:this.data.gain*multiplier,from:pos(this.p),name,ranged}
+    return {cast:this.g.uid(),flow:this.flow(key),kind:key==='attack'?'normal':'skill',owner:this.p.id,turn:this.s.turn,gain:this.data.gain*multiplier,from:pos(this.p),name,ranged}
   }
   hit(src:AttackData,damage:number){
     if(this.s.outcome)return 0
@@ -206,6 +235,22 @@ export class PlayerController {
     })
   }
   start(frame:Frame){
+    const key=frame.key??this.acting,flow=key?this.flow(key):{}
+    const d=frame.duration
+    const released=frame.release??(frame.windup!==undefined?frame.windup+(frame.active??0):d)
+    const gate=Math.min(d,released)
+    const quick=frame.release!==undefined||frame.windup!==undefined?gate:Infinity
+    const gap=Number.isFinite(d)?Math.max(0,d-gate):0
+    const unlinked=frame.pose==='charge'||frame.counter||['hit','rise','down','drink','reload'].includes(frame.pose??'')
+    const windows=unlinked?{}:flow.windows
+    this.times={
+      attack:gate+gap*.68,skill:Math.max(gate,frame.link??gate+gap*.31),
+      dodge:frame.dodge===0?0:Math.max(gate,Math.min(frame.dodge??d,gate+gap*.24)),
+      move:gate+gap*.38,guard:gate+gap*.27,swap:gate,quick,
+      ...windows,...frame.windows
+    }
+    frame.key=key
+    this.assist=frame.reach?flow.assist??0:0
     this.frame=frame
     this.age=0;this.p.pt=this.p.phase=this.p.swing=this.p.charge=0
     this.p.combo=frame.combo??0
@@ -215,7 +260,7 @@ export class PlayerController {
     this.precise=-1
   }
   cancel(){
-    this.age=0;this.frame=undefined
+    this.age=0;this.frame=undefined;this.times=undefined;this.assist=0
     this.p.phase=this.p.pt=this.p.swing=this.p.charge=this.p.combo=0
     this.p.pose='idle';this.p.move='';this.p.clip=undefined;this.p.canSwitch=true
   }
@@ -227,12 +272,13 @@ export class PlayerController {
     const {windup,active,recovery}=strike,total=windup+active+recovery
     let hit=false
     this.aim()
-    this.start({name:src.name,clip:opts.clip,combo:opts.combo,duration:total,windup,active,
+    this.start({name:src.name,clip:opts.clip,combo:opts.combo,duration:total,windup,active,reach:range,
       link:opts.link,dodge:opts.dodge??windup+active+(opts.combo===3?0:.06),
       next:opts.confirmed?undefined:opts.next,grace:opts.grace,
       onStep:(t,prev)=>{
         if(t<windup)this.aim()
-        this.travel(t,prev,opts.travel??strike.lunge*(.28*windup+.67*active),.72*windup,windup+.67*active)
+        const gap=distance(this.p,this.target(this.p))-this.target(this.p).r
+        if(gap>.88)this.travel(t,prev,opts.travel??strike.lunge*(.28*windup+.67*active),.72*windup,windup+.67*active)
         if(t+eps>=windup&&prev+eps<windup){
           this.fx('slash',this.p,color,range,active,undefined,this.p.yaw,opts.arc)
           this.g.sound(opts.sound??(opts.combo===3||opts.combo===2?'sword-heavy':'sword-light'))
@@ -255,7 +301,7 @@ export class PlayerController {
   charge(key:Key,name:string,fullTime:number,walk:number,release:(seconds:number)=>void,
          maintain?:(t:number,prev:number)=>boolean,limit=Infinity,clip?:string,dodge=true){
     this.aim()
-    this.start({name,clip,pose:'charge',duration:Infinity,dodge:dodge?0:undefined,onStep:(t,prev)=>{
+    this.start({key,name,clip,pose:'charge',duration:Infinity,dodge:dodge?0:undefined,onStep:(t,prev)=>{
       this.aim();this.move(t-prev,walk)
       this.p.charge=this.p.phase=this.p.swing=clamp(t/fullTime)
       if(t>=fullTime&&prev<fullTime)this.fx('ring',this.p,0xffdc69,1.2,.22)
@@ -269,13 +315,14 @@ export class PlayerController {
   private step(dt:number){
     const f=this.frame
     if(!f)return
+    this.assistStep(f,dt)
     const prev=this.age
     const t=this.age=Math.min(f.duration,prev+dt)
     const w=f.windup??0,a=f.active??0
     this.p.pt=t
     this.p.phase=clamp(t/f.duration)
     this.p.swing=w>0&&a>0?t<w?t/w:t<w+a?1+(t-w)/a:2+clamp((t-w-a)/(f.duration-a-w||1)):3*this.p.phase
-    f.onStep?.(t,prev)
+    this.acting=f.key;f.onStep?.(t,prev);this.acting=undefined
     if(this.frame!==f)return
     if(t+eps>=f.duration){
       this.cancel()
@@ -285,8 +332,9 @@ export class PlayerController {
   }
   private dodge(){
     const angle=this.heading(this.p.yaw+Math.PI)
+    this.rolled=false;this.p.evadeOrigin=pos(this.p)
     this.g.sound('dodge')
-    this.start({name:'回避',pose:'dodge',duration:.59,next:'roll',grace:.65,onStep:(t,prev)=>{
+    this.start({name:'回避',pose:'dodge',duration:.59,windows:{attack:.32,skill:.32,move:.36,guard:.35,swap:.32,dodge:.56},next:'roll',grace:.65,onStep:(t,prev)=>{
       this.walk(angle,this.roll*(1-.66*t/.59)*(t-prev))
     }})
   }
@@ -306,9 +354,7 @@ export class PlayerController {
       const threshold=this.kit.hold?.[k]
       if(threshold&&this.queue.has(k)&&this.heldTime(k)<=threshold+eps)this.queue.set(k,this.now+.2)
     }
-    if(this.s.pending&&this.s.switchCd<=eps)return
-    if(this.queue.has('dodge')&&(!this.frame||this.age+eps>=(this.frame.dodge??Infinity))&&
-      !(this.s.pending&&this.frame)&&!this.vars.fieldFollow&&this.stamina(20)){
+    if(this.queue.has('dodge')&&this.can('dodge')&&!this.vars.fieldFollow&&this.stamina(20)){
       this.queue.clear()
       this.dodge()
       return
@@ -317,8 +363,10 @@ export class PlayerController {
       this.queue.clear();this.recover();return
     }
     const raised=this.queue.has('guard')
-    if(!this.frame&&(raised||this.held.includes('guard'))&&this.p.stamina>0&&!this.vars.fieldFollow){
+    if(this.can('guard')&&(raised||this.held.includes('guard')||this.now<this.guardTap&&this.queue.size===0)&&this.p.stamina>0&&!this.vars.fieldFollow){
+      if(this.frame)this.cancel()
       this.queue.clear()
+      if(raised)this.guardTap=this.now+.12
       if(raised&&this.now>=this.nextGuard){
         this.precise=this.now+(this.kit.guardWindow??.22)
         this.g.sound('guard-raise')
@@ -331,30 +379,40 @@ export class PlayerController {
       this.precise=-1
       if(this.p.pose==='guard')this.p.pose='idle'
     }
-    if(this.frame&&(!this.frame.next||this.age+eps<(this.frame.link??Infinity)))return
+    if(this.s.counterUntil>this.now&&this.queue.has('attack')&&(!this.frame||this.p.pose==='dodge'||this.can('attack'))){
+      this.queue.clear();this.special('counter');return
+    }
     for(const key of ['main','sub','third','attack'] as const){
       const repeat=this.kit.repeat?.includes(key)&&this.held.includes(key)
       if(!this.queue.has(key)&&!repeat)continue
-      if(this.frame&&key==='attack')continue
-      if(this.frame&&this.frame.next)this.link(this.frame.next,.01)
+      if(!this.can(key==='attack'?'attack':'skill'))continue
+      const prior=this.frame
+      if(prior?.next)this.link(prior.next,.04)
       const view=skillView(this.s,key)
       if(view.disabled){
-        if(this.queue.has(key)&&!this.frame&&key!=='attack'&&!view.cd&&!this.s.pending){
+        if(this.queue.has(key)&&!this.frame&&key!=='attack'&&!view.cd){
           this.g.info(view.cost&&this.meter<view.cost?'ポイント不足':'今は使えない')
           this.queue.delete(key)
         }
         continue
       }
+      // Finalize the previous combo only after a usable target action has been selected.
+      if(prior){
+        this.cancel()
+        if(prior.next)this.link(prior.next,prior.grace)
+        prior.end?.()
+        if(this.frame)return
+      }
       const f=this.frame
       const turn=this.s.turn
-      this.kit.run(this,key)
+      this.acting=key;this.kit.run(this,key);this.acting=undefined
       if(this.s.turn!==turn||this.frame!==f){
         this.queue.clear();return
       }
       if(key!=='attack')this.queue.delete(key)
     }
   }
-  update(dt:number,input:Input){
+  update(dt:number,input:Input,relay?:()=>void){
     if(this.s.turn!==this.lastTurn)this.switch()
     if(this.s.options.infiniteStamina)this.p.stamina=100
     else if(this.now>=this.staminaAt)this.p.stamina=Math.min(100,this.p.stamina+(this.now<this.guardRecoveryAt?20:24)*dt)
@@ -365,14 +423,16 @@ export class PlayerController {
     this.step(dt)
     if(this.s.outcome)return
     this.sync()
+    relay?.()
     this.press(input)
+    if(this.frame&&this.can('move'))this.move(dt,this.data.speed*.74)
     if(!this.frame){
       const guard=this.p.pose==='guard'
       if(!guard)this.p.pose=this.magnitude?'run':'idle'
-      const speed=guard?1.7:this.data.speed
+      const speed=guard?2.4:this.data.speed*this.data.relay.pace
       if(this.s.lock||this.magnitude){
-        const yaw=this.s.lock?this.look:this.heading()
-        this.p.yaw+=wrap(yaw-this.p.yaw)*Math.min(1,dt*16)
+        const yaw=this.s.controls.aim&&this.s.lock?this.look:this.heading()
+        this.p.yaw+=wrap(yaw-this.p.yaw)*Math.min(1,dt*29)
       }
       if(!this.vars.fieldFollow)this.move(dt,speed)
     }
@@ -383,8 +443,21 @@ export class PlayerController {
     this.hitEvents.add(h.id)
     if(this.hitEvents.size>1024)this.hitEvents.delete(this.hitEvents.values().next().value!)
     const p=this.p
-    if(p.pose==='dodge'&&this.age>=.016&&this.age<.291){
-      if(this.age<=.115)this.kit.evade?.(this)
+    const id=h.cast??h.id
+    const reward=()=>{
+      if(h.persistent||this.defenses.has(id))return false
+      this.defenses.add(id)
+      if(this.defenses.size>256)this.defenses.delete(this.defenses.values().next().value!)
+      return true
+    }
+    if(p.pose==='dodge'&&this.age<.291){
+      if(this.age<=.2+eps&&!this.rolled&&reward()){
+        this.rolled=true;this.s.evades++;this.s.slow=.25;this.s.counterUntil=this.now+1.2
+        this.kit.evade?.(this)
+        this.g.gain(50,'ジャスト回避');this.g.sound('evade')
+        this.fx('ring',p,0x66ecff,2.28,.34)
+        this.fx('burst',p,0x9affff,1.85,.3)
+      }
       return false
     }
     if(p.invincible>0||p.pose==='down'||p.pose==='rise')return false
@@ -397,7 +470,12 @@ export class PlayerController {
       this.staminaAt=this.now+.68;this.guardRecoveryAt=this.staminaAt+1.5
       if(precise){
         this.link('guard',.8)
-        this.kit.guard?.(this)
+        if(reward()){
+          const before=this.s.pointsGained
+          this.kit.guard?.(this)
+          if(this.s.pointsGained===before)this.g.gain(36,'ジャストガード')
+          reducePosture(this.g,13)
+        }
         this.fx('ring',p,0x88efff,1.75,.29);this.g.info('ジャストガード')
       }
     }
@@ -410,8 +488,7 @@ export class PlayerController {
     this.g.fx({x:p.x,z:p.z,kind:'burst',life:.26,color,radius:1,text:damage?'-'+damage:''})
     this.g.sound(precise?'just-guard':guarded?'guard-hit':'hit-player')
     p.invincible=guarded?.28:h.grab?1.27:.56
-    // A committed zero-point crossing is armored through its final attack beat.
-    if((!guarded||!p.stamina)&&!(this.s.pending&&this.frame)&&this.frame?.interruptible!==false){
+    if((!guarded||!p.stamina)&&this.frame?.interruptible!==false){
       this.queue.clear()
       const angle=yawTo(h.origin,p)
       const push=h.knockback??(h.grab?3.8:.72)

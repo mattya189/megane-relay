@@ -62,10 +62,10 @@ test('greatsword exhausts and releases exactly once at every resource boundary',
     if(n<=100)hold('main',1)
     else hold('main',n===1000?240:90)
     tick(70)
-    assert.equal(s.turn,1,String(n))
-    assert.equal(s.pointsSpent,n)
-    assert.equal(s.terminalCount,1)
-    assert.equal(damage().filter(e=>e.name.endsWith('溜め斬り')).length,1)
+    assert.equal(s.turn,0,String(n))
+    assert.equal(s.pointsSpent,n<100?0:n)
+    assert.equal(s.terminalCount,0)
+    assert.equal(damage().filter(e=>e.name.endsWith('溜め斬り')).length,n<100?0:1)
   }
 })
 test('flare tiers, delayed release and a committed cast survives hitstun',()=>{
@@ -82,7 +82,7 @@ test('flare tiers, delayed release and a committed cast survives hitstun',()=>{
     }
     tick(145)
     if(spent)assert.ok(total(move)>0)
-    assert.equal(s.terminalCount,spent===n?1:0)
+    assert.equal(s.terminalCount,0);assert.equal(s.chargeSpent,spent)
   }
 })
 test('flare follow-up routes and two separate fireballs',()=>{
@@ -117,11 +117,12 @@ test('reaper spends actual remaining cost, mark persists to next owner',()=>{
   const left=s.points
   press('main',84)
   assert.equal(total('死線断ち'),left)
-  assert.equal(s.turn,1);assert.equal(s.points,0);assert.ok(s.mark>0)
+  assert.equal(s.turn,0);press('swap1');assert.equal(s.turn,1);assert.ok(s.mark>0)
   const inherited=s.terminals[0]
-  assert.equal(inherited.spent,left)
-  press('attack',35);tick(4)
-  assert.equal(s.points,Math.round(s.totals.greatsword*1.5))
+  assert.equal(inherited.spent,left+100)
+  tick(18);press('attack',35);tick(4)
+  const slash=s.log.find(l=>l.name==='縦斬り'&&l.kind==='damage')!
+  assert.equal(s.points,Math.round(slash.value*1.5))
 })
 test('prankster uses 5 independently traced pellets, plant multiplies one volley only',()=>{
   const {s,press,damage,hold,tick}=room('prankster')
@@ -133,7 +134,7 @@ test('prankster uses 5 independently traced pellets, plant multiplies one volley
   hold('main',59);tick(55)
   const boosted=damage().at(-1)!
   assert.equal(boosted.name,'爆竹大爆発')
-  assert.equal(s.points,Math.min(1000,before+Math.round(boosted.value*1.1*1.8*1.5)))
+  assert.equal(s.points,Math.min(1000,before+Math.min(245,Math.round(boosted.value*1.1*1.8*1.5))))
   press('attack',40)
   assert.equal(damage().at(-1)!.name,'パチンコ')
 })
@@ -154,7 +155,7 @@ test('sniper maximum charge uses elapsed time, reload and per-character cooldown
 test('sniper analysis transfers and planned retreat never arms a terminal',()=>{
   const {s,press,g}=room('sniper',600,3)
   press('third',25);press('sub')
-  assert.equal(s.points,850)
+  assert.equal(s.points,850);assert.equal(s.turn,0);press('swap1',16)
   assert.equal(s.turn,1);assert.equal(s.terminalCount,0);assert.ok(s.analysis>7)
   press('attack',40)
   assert.equal(s.points,850+Math.round(s.totals.greatsword*1.5))
@@ -163,25 +164,25 @@ test('sniper analysis transfers and planned retreat never arms a terminal',()=>{
 test('sniper low-charge exhaustion completes a shot even on a rolled miss',()=>{
   const {s,p,hold,tick}=room('sniper',250,7)
   hold('main',92)
-  assert.equal(p.move,'見極めショット');assert.ok(s.pending);assert.equal(s.points,0)
+  assert.equal(p.move,'見極めショット');assert.equal(s.chargeSpent,250);assert.equal(s.points,0)
   tick(45)
-  assert.equal(s.turn,1);assert.equal(s.points,0);assert.equal(s.terminalCount,1)
+  assert.equal(s.turn,0);assert.equal(s.points,0);assert.equal(s.terminalCount,0)
 })
-test('tama field stores actual poison damage, pays once and excludes the explosion',()=>{
+test('tama field pays once upfront and excludes poison from gain',()=>{
   const {s,hold,tick,damage,total}=room('tama',500)
   hold('main',45);tick(309)
   const poison=total('劇毒')
   assert.equal(damage().filter(e=>e.name==='劇毒').length,9)
   assert.ok(total('劇毒爆発')>0)
-  assert.equal(s.pointsSpent,poison+200)
+  assert.ok(poison>0);assert.equal(s.pointsSpent,200)
   assert.equal(s.points,300)
 })
-test('early tama collapse consumes only delivered pulses, cannot repeat',()=>{
-  const {s,hold,tick,press,total}=room('tama',100)
+test('early tama collapse cannot repay or repeat',()=>{
+  const {s,hold,tick,press,total}=room('tama',200)
   hold('main',45);tick(65)
   press('third',90)
   assert.ok(total('劇毒大凝縮')>0)
-  assert.equal(s.turn,1);assert.equal(s.pointsSpent,total('劇毒')+100)
+  assert.equal(s.turn,0);assert.equal(s.pointsSpent,200)
   tick(260);assert.equal(total('劇毒爆発'),0)
 })
 test('mimic just guard and deduplication, guard window and follow-ups',()=>{
@@ -193,10 +194,10 @@ test('mimic just guard and deduplication, guard window and follow-ups',()=>{
   assert.ok(total('怨返し')>0)
 })
 test('mimic cycles green / blue / purple; volley cap, summon costs and no generation',()=>{
-  for(const [n,spent,turn] of [[99,0,0],[100,100,1],[199,199,1],[200,200,1],[599,599,1],[600,500,0]]){
+  for(const [n,spent] of [[99,0,0],[100,100,1],[199,199,1],[200,200,1],[599,599,1],[600,500,0]]){
     const {s,hold,tick,damage,p}=room('mimic',n)
     p.hp=60;hold('main',82);tick(90)
-    assert.equal(s.turn,turn,String(n))
+    assert.equal(s.turn,0,String(n))
     assert.equal(s.pointsSpent,spent);assert.equal(s.pointsGained,0)
     if(n>=100){ assert.ok(p.hp>60);assert.ok(damage().some(e=>e.name==='メガネ様・緑')) }
     if(n>=599){
@@ -237,13 +238,13 @@ test('firecracker payment caps the 1.5x surcharge, and a 0-cost move stays free'
   assert.equal(firecrackerCost(99,100,true),0)
   assert.equal(firecrackerCost(1000,0,true),0)
 })
-test('prankster holds a single plant to hand off; tap keeps its fixed price',()=>{
+test('prankster holds a single plant without forced handoff; tap keeps its fixed price',()=>{
   for(const initial of [99,100,121,399,1000]){
     const {s,hold}=room('prankster',initial)
     hold('sub',150)
     assert.equal(s.pointsSpent,initial<100?0:initial)
-    assert.equal(s.terminalCount,initial<100?0:1)
-    assert.equal(s.turn,initial<100?0:1)
+    assert.equal(s.terminalCount,0)
+    assert.equal(s.turn,0)
   }
   const {s,hold,tick,press}=room('prankster',1000)
   hold('sub',24)

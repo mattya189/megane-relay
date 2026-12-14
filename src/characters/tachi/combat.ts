@@ -12,11 +12,12 @@ function technique(c:PlayerController,key:Key,action:Technique){
   const last=raw.at(-1)?.[1]??move.duration
   const normal=action.startsWith('Slash')
   const hit=new Set<number>()
-  c.start({name:move.label,duration:move.duration,clip:action,next:raw.length?action:undefined,
+  c.start({key,name:move.label,duration:move.duration,clip:action,
+    release:raw.length?last:undefined,reach:normal||isMoon(action)?move.reach:undefined,assistUntil:raw[0]?.[0],next:raw.length?action:undefined,
     link:normal||action==='Riposte'||action==='DrawCut'||isMoon(action)?last:undefined,
     dodge:normal?last:undefined,
     onStep(t,prev){
-      c.travel(t,prev,move.travel,start,end,heading)
+      if(move.travel<=0||!c.s.controls.approach||!c.contact(.85))c.travel(t,prev,move.travel,start,end,heading)
       raw.forEach(([from,to,damage],i)=>{
         if(t<from||prev>to||hit.has(i))return
         if(prev<from){
@@ -55,10 +56,7 @@ export default {
   },
   run(c,key){
     const action=select(c,key)
-    if(c.frame){
-      const normal=c.last.startsWith('Slash')
-      if(key==='main'&&c.last!=='Slash3'&&c.last!=='Riposte'||key==='sub'&&!normal||key==='third'&&!normal&&!isMoon(c.last as Technique)&&c.last!=='DrawCut')return
-    }
+    // Release and branch windows are enforced by the shared controller.
     if(key==='main'){
       const amount=lastCharge(c.meter,c.data.skills[key].cost!)
       if(!amount)return

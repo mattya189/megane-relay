@@ -43,10 +43,13 @@ test('5 scaffolds register in development only, broken content fails validation'
           const {Battle} = await import('./src/core/battle.ts')
           const q = catalog.quests['qa-quest']
           const battle = new Battle({team:['qa-character','flare','tachi'], training:true,
-            monster:q.monster, field:q.field, enemyOff:true, points:100, seed:3})
+            monster:q.monster, field:q.field, enemyOff:true, points:300, seed:3})
           battle.s.p.z=1.3
-          battle.step({x:0,z:0,look:0,pressed:['main'],held:[]})
-          for (let i=0;i<155;i++) battle.step()
+          battle.step({x:0,z:0,look:0,pressed:['main'],held:['main']})
+          for (let i=0;i<75;i++) battle.step({x:0,z:0,look:0,pressed:[],held:['main']})
+          for (let i=0;i<70;i++) battle.step()
+          battle.step({x:0,z:0,look:0,pressed:['swap1'],held:[]})
+          for(let i=0;i<80;i++) battle.step()
           assert.equal(battle.s.field.id, 'qa-field')
           assert.equal(battle.s.b.id, 'qa-monster')
           assert.equal(battle.s.p.id, 'flare')

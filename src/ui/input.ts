@@ -5,7 +5,7 @@ import type { Input, Action } from '../types'
 
 type Key = Action | 'lock' | 'pause'
 const keys: Record<string, Key> = {
-  KeyJ:'attack', KeyK:'main', KeyE:'sub', KeyR:'third', KeyF:'third',
+  Digit1:'swap1',Digit2:'swap2',KeyZ:'swap1',KeyX:'swap2',KeyJ:'attack', KeyK:'main', KeyE:'sub', KeyR:'third', KeyF:'third',
   Space:'dodge', KeyL:'guard', KeyQ:'lock', KeyH:'potion', Escape:'pause', KeyP:'pause',
 }
 const movement = ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']

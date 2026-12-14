@@ -25,8 +25,8 @@ export default {
   },
   view(c,key,v){
     if(key==='main'){
-      v.amount=c.meter<cfg.tap?'全て':cfg.tap+'+'
-      v.disabled=c.meter<1
+      v.amount=cfg.tap+'+'
+      v.disabled=c.meter<cfg.tap
     }
     const route=routes[c.last as keyof typeof routes]?.[{attack:'attack',main:'charge',sub:'skill',third:'mark'}[key] as 'attack'|'charge'|'skill'|'mark']
     if(route)v.name=swordNames[route]
@@ -64,7 +64,7 @@ export default {
     }else if(key==='sub'){
       c.lock(key)
       const move=advancingSlash
-      const direction=c.heading()
+      const direction=c.s.controls.aim&&c.s.lock?c.look:c.heading()
       const side=Math.sign(c.input.x*Math.cos(c.p.yaw)-c.input.z*Math.sin(c.p.yaw))||1
       c.p.yaw=direction
       let hit=false
@@ -72,7 +72,7 @@ export default {
       c.start({name:src.name,pose:'skill',clip:normal?'wheel':undefined,duration:move.duration,
         windup:move.windup,active:move.activeUntil-move.windup,dodge:move.dodgeAfter,link:.43,next:'step',
         onStep:(t,prev)=>{
-          c.travel(t,prev,3.54,0,move.moveDuration,direction+(normal?side*.82*(1-2*t/move.moveDuration):0))
+          if(!c.s.controls.approach||!c.contact(.85))c.travel(t,prev,3.54,0,move.moveDuration,direction+(normal?side*.82*(1-2*t/move.moveDuration):0))
           if(t>=move.windup&&prev<move.windup){
             c.g.sound('sword-light');c.fx('slash',c.p,0xffe693,move.reach,.18)
           }

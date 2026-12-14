@@ -4,8 +4,9 @@ import {move} from '../../modules/attacks/spec'
 
 export default {
   behavior,
+  resolve:{max:220,down:4,resist:8,parry:['bite','stomp','tail','tackle','bells'],window:.29,stagger:.82,tilt:.48,rest:.2,inviolable:['black']},
   id:'bridamander',name:'ブライダマンダー',english:'BRIDAMANDER',stars:3,field:'temple',
-  hp:11800,speed:4.35,radius:1.72,model:'models/monsters/bridamander.glb',thumb:'thumbs/bridamander.webp',
+  hp:13700,speed:4.35,radius:1.72,model:'models/monsters/bridamander.glb',thumb:'thumbs/bridamander.webp',
   ability:'永焔の婚約',
   desc:'婚焔竜。契約中の10秒間は交代しても距離4〜10mを保つこと。HP半分以下の黒婚状態では炎が長く残り、次の攻撃が重なる。',
   attacks:[

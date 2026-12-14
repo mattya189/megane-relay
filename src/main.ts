@@ -26,7 +26,7 @@ async function launch(o:Options){
   await prepareEncounter(o)
   const battle=new Battle(o)
   battle.onSound=id=>audio.play(id)
-  await view.battle(battle.s)
+  await Promise.all([view.battle(battle.s),audio.prepare(o.team)])
   if(token!==generation)return
   game=battle
   loading=false;last=performance.now();carry=endTime=0
@@ -47,6 +47,7 @@ const ui=new RelayUI(root,{
   if(what==='attack')b.drill(what,id)
   else void view.prepareDrill(b.s,id).then(()=>{if(game===b)b.drill(what,id)}).catch(error)
  },
+ nextLesson:()=>{if(game?.s.tutorial)game.s.tutorial=Math.min(9,game.s.tutorial+1)},
  skipTutorial:()=>{if(game)game.s.tutorial=0}
 })
 if(import.meta.env.DEV || import.meta.env.MODE==='test'){
@@ -58,7 +59,7 @@ document.addEventListener('visibilitychange',()=>{
 function frame(now:number){
  requestAnimationFrame(frame)
  if(document.hidden||loading||paused){last=now;return}
- const dt=last?Math.min(.16,Math.max(0,(now-last)/1000)):0
+ const dt=last?Math.min(.5,Math.max(0,(now-last)/1000)):0
  last=now
  if(!game){view.draw(dt);return}
  const s=game.s
@@ -67,7 +68,7 @@ function frame(now:number){
   if(carry>=STEP){
    const i=view.input(ui.input())
    while(carry+1e-9>=STEP&&!s.outcome){
-    game.step(i);i.pressed=[];i.lock=false;carry-=STEP
+    game.advance(i);i.pressed=[];i.lock=false;carry-=STEP
    }
   }
   ui.update(s,view.metrics)

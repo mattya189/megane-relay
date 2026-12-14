@@ -12,10 +12,10 @@ function bite(c:PlayerController,key:'third'|'sub',move:BiteMove){
   c.aim()
   const src=c.source(key,m.label)
   const hits=new Set<number>()
-  c.start({name:m.label,duration:m.duration,pose:'skill',clip:move,onStep(t,prev){
+  c.start({name:m.label,duration:m.duration,release:contacts[move].at(-1)?.[1],pose:'skill',clip:move,onStep(t,prev){
     if(move==='leap'||move==='low'||move==='revenge'){
       const j=jumps[move]
-      c.travel(t,prev,j.distance,j.from,j.to)
+      if(!c.s.controls.approach||!c.contact(.74))c.travel(t,prev,j.distance,j.from,j.to)
     }
     contacts[move].forEach(([start,end,power],i)=>{
       if(hits.has(i)||t<start||prev>end)return
@@ -70,7 +70,7 @@ export default {
       vars.color=((vars.color||0)+1)%meganeColors.length
       vars.volley=((vars.volley||0)+1)%mimicVolley
       if(!vars.volley)c.lock(key)
-      c.start({name:spec[move].label,pose:'skill',clip:move,duration:spec[move].duration,interruptible:false,onStep(t,prev){
+      c.start({name:spec[move].label,pose:'skill',clip:move,duration:spec[move].duration,release:spec[move].release,windows:{attack:spec[move].duration,skill:spec[move].duration},interruptible:false,onStep(t,prev){
         if(t<spec[move].release||prev>=spec[move].release)return
         c.g.sound('mimic-launch')
         c.projectile(src,spirit.burstDamage,age=>7+15*Math.min(1,age/.35)+(move==='assault'?2.8*Math.max(0,1-age/.35):0),95,.32,spirit.color,(dealt,at)=>{

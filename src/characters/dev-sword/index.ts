@@ -8,7 +8,7 @@ export default {
   dev:true,
   base:base.id,
   terminal:'dev-pulse',
-  desc:'検証用の大剣派生。獲得量が10％増え、交代時に衝撃波を放つ。',
+  desc:'検証用の大剣派生。獲得量が10％増え、強化交代時に衝撃波を放つ。',
   gain:base.gain * 1.1,
   skills:{ ...base.skills }
 } satisfies Character

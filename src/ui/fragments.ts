@@ -78,6 +78,7 @@ export function heroCopy(c:Character,skin?:string) {
   </div>
   <div class="skill-list" tabindex="0">
     ${t?`<section class="terminal-copy"><h4><b>終末技</b>${t.name}<span>${t.duration} 秒</span></h4><p>${t.desc}</p></section>`:''}
+    <section><h4>始動技　${c.relay.entry.name}</h4><p>強化リレーで登場すると自動発動。回避反撃は「${c.relay.counter.name}」。</p></section>
     ${skills.map(key=>skillCopy(c.skills[key],key)).join('')}
     ${c.combo?.length?`<section><h4>派生技</h4><p>${c.combo.join('<br>')}</p></section>`:''}
   </div>`
@@ -85,7 +86,7 @@ export function heroCopy(c:Character,skin?:string) {
 export function monsterCopy(m:Monster) {
   return `<div class="detail-intro">${stars(m.stars)}<span>${fields[m.field].name}</span><span class="en">HP　${m.hp}</span></div>
     <div class="skill-list" tabindex="0">
-      <section class="terminal-copy"><h4>固有能力</h4><p>${m.ability}　${m.desc||''}</p></section>
-      ${m.attacks.map(a=>`<section><h4>${a.name}<span>${a.damage?'威力 '+a.damage:'特殊'}　予備動作 ${a.windup}秒</span></h4><p>${a.tell}。${a.desc||""}</p></section>`).join('')}
+      <section class="terminal-copy"><h4>固有能力</h4><p>${m.ability}　${m.desc||''}　崩壊耐久 ${m.resolve.max} ／ ダウン ${m.resolve.down}秒</p></section>
+      ${m.attacks.map(a=>`<section><h4>${a.name}${m.resolve.parry.includes(a.id)?'　◎ パリィ':''}<span>${a.damage?'威力 '+a.damage:'特殊'}　予備動作 ${a.windup}秒</span></h4><p>${a.tell}。${a.desc||""}</p></section>`).join('')}
     </div>`
 }

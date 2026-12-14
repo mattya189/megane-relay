@@ -1,8 +1,9 @@
 import {
- AmbientLight, CanvasTexture, Color, DirectionalLight, FogExp2, Group,HemisphereLight,Mesh,PerspectiveCamera,
+ Raycaster,Box3,AmbientLight, CanvasTexture, Color, DirectionalLight, FogExp2, Group,HemisphereLight,Mesh,PerspectiveCamera,
  Scene,SRGBColorSpace,Vector3,WebGLRenderer, CircleGeometry, MeshBasicMaterial, MeshStandardMaterial
 } from 'three'
-import {characters,monsters} from '../registry'
+import {characters,monsters,terminals} from '../registry'
+import {relayTiming} from '../core/switching'
 import type {Actor,Boss,State,Metrics,Input} from '../types'
 import {initialState,defaults} from '../core/team'
 import {clamp,distance,wrap,yawTo} from '../core/math'
@@ -81,6 +82,14 @@ export class View{
  private duration=0
  private lastSwap=0
  private rail=0
+ private sensitivity=1
+ private walls:Mesh[]=[]
+ private ray=new Raycaster()
+ private direction=new Vector3()
+ private clearance=20
+ private probeTime=0
+ private anchor=new Vector3()
+ private lastSim=0
  private backdrop=scenery(true)
  private studio=scenery(false)
  readonly metrics:Metrics={fps:60,calls:0,triangles:0,memory:0,objects:0}
@@ -109,7 +118,7 @@ export class View{
   this.extra.clear()
   this.enemy?.dispose();this.enemy=undefined
   if(this.field){disposeTree(this.field);this.field=undefined}
-  this.scene.clear();this.scene.fog=null
+  this.walls.length=0;this.scene.clear();this.scene.fog=null
   this.renderer.renderLists.dispose()
   this.fx.clear()
   this.menuBoss=undefined;this.mode='off'
@@ -152,7 +161,7 @@ export class View{
   trimAssets(new Set([monsters[monsterId]?.model,characters[id]?.model].filter((x):x is string=>!!x)))
  }
  async prepareDrill(s:State,id:string){
-  if(!s.options.training||!s.team.includes(id)||this.extra.has(id))return
+  if(!s.team.includes(id)||this.extra.has(id))return
   const gen=this.generation
   const hero=await this.hero(id,s.options.skins?.[id])
   if(this.generation!==gen||this.extra.has(id)){hero.dispose();return}
@@ -196,24 +205,41 @@ export class View{
   this.release()
   const gen=this.generation,o=s.options,f=s.field
   this.yaw=Math.PI;this.orbit=this.shake=this.duration=this.rail=this.lastSwap=0
-  const [enemy,field,...team]=await Promise.all([this.monster(o.monster),loadGLB(f.model),...o.team.map(id=>this.hero(id,o.skins?.[id]))])
+  this.sensitivity=s.controls.camera;this.lastSim=0;this.clearance=20;this.probeTime=0
+  this.anchor.set(s.p.x,0,s.p.z)
+  const [enemy,field,team]=await Promise.all([this.monster(o.monster),loadGLB(f.model),
+    Promise.all(o.team.map(id=>this.hero(id,o.skins?.[id]))),this.fx.prepare(s)])
+  await enemy.lod(this.quality==='low'||this.ratio<.89)
   if(gen!==this.generation){enemy.dispose();team.forEach(h=>h.dispose());return}
   this.enemy=enemy;this.field=field.scene
   field.scene.scale.setScalar(f.scale)
-  field.scene.traverse(n=>{n.updateMatrix();n.matrixAutoUpdate=false})
+  field.scene.updateMatrixWorld(true)
+  const bounds=new Box3()
+  field.scene.traverse(n=>{
+   n.updateMatrix();n.matrixAutoUpdate=false
+   if(n instanceof Mesh){
+    bounds.setFromObject(n)
+    if(bounds.max.y>1.8&&bounds.min.y<7&& !/sky|stars/i.test(n.name))this.walls.push(n)
+   }
+  })
   this.scene.background=new Color(f.bg)
   this.scene.fog=new FogExp2(f.fog,f.id==='night'?.0018:.015)
   this.scene.add(field.scene,enemy.root,this.fx.root,new HemisphereLight(f.sky,f.ground,f.light),new AmbientLight(0xffffff,.22))
   this.light(f.sun,f.id==='night'?1.65:2.55,-25,35,-24)
   this.light(0xd8e9ff,.95,12,18,19)
   team.forEach((h,i)=>{this.heroes.set(o.team[i],h);this.scene.add(h.root)})
+  // Direct swaps can return to the same fighter after one cooldown, while
+  // their terminal still plays. Reuse the loaded GLB and a dormant rig.
+  await Promise.all(o.team.filter(id=>terminals[characters[id].terminal].duration>relayTiming.cooldown)
+    .map(id=>this.prepareDrill(s,id)))
+  if(gen!==this.generation)return
   this.mode='battle'
   this.camera.clearViewOffset()
   this.draw(0,s)
   trimAssets(new Set([f.model,...this.fx.summonPaths,monsters[o.monster].model,...o.team.map(id=>characters[id].model)].filter((x):x is string=>!!x)))
  }
  input(input:Input):Input{
-  if(input.look){this.orbit=1.45;this.yaw-=input.look*4/this.lastW}
+  if(input.look){this.orbit=1.45;this.yaw-=input.look*4*this.sensitivity/this.lastW}
   const c=Math.cos(this.yaw),s=Math.sin(this.yaw)
   return {...input,x:-c*input.x-s*input.z,z:s*input.x-c*input.z}
  }
@@ -221,15 +247,16 @@ export class View{
   const {p,b}=s,cam=this.camera
   const d=distance(p,b)
   this.orbit=Math.max(0,this.orbit-dt)
-  if(this.lastSwap!==s.turn){this.lastSwap=s.turn;this.rail=1}
-  this.rail=Math.max(0,this.rail-dt*2.65)
+  if(this.lastSwap!==s.turn){this.lastSwap=s.turn;this.orbit=Math.max(.13,this.orbit)}
+  this.rail=s.pulse/.36
   if(!this.orbit&&s.lock&&d>1){
    const delta=wrap(yawTo(p,b)-this.yaw)
-   this.yaw+=clamp(delta*(1-Math.exp(-dt*8)),-dt*4.6,dt*4.6)
+   const speed=d<3?3.1:4.7
+   this.yaw+=clamp(delta*(1-Math.exp(-dt*7)),-dt*speed,dt*speed)
   }
   s.yaw=this.yaw
   const large=monsters[b.id].stars>=3
-  const standoff=(large?8.55:7.12)+Math.min(2,d*.072)
+  const standoff=(large?9.35:7.5)+Math.min(2,d*.072)+Math.max(0,4-d)*.28
   const lift=(large?5.65:4.45)+Math.max(0,5-d)*.29
   const f=Math.sin(this.yaw),z=Math.cos(this.yaw)
   let back=standoff
@@ -238,39 +265,66 @@ export class View{
    if(Math.abs(f)>.0001)back=Math.min(back,(R+Math.sign(f)*p.x)/Math.abs(f))
    if(Math.abs(z)>.0001)back=Math.min(back,(R+Math.sign(z)*p.z)/Math.abs(z))
   }
-  back=Math.max(1.8,back)
+  else{
+   const dot=p.x*f+p.z*z
+   back=Math.min(back,dot+Math.sqrt(Math.max(0,dot*dot+R*R-p.x*p.x-p.z*p.z)))
+  }
+  this.probeTime-=dt
+  if(this.probeTime<=0){
+   this.probeTime=.085
+   this.direction.set(-f*standoff,lift-1.2,-z*standoff)
+   const length=this.direction.length()
+   this.ray.set(focus.set(p.x,1.2,p.z),this.direction.normalize())
+   this.ray.far=length
+   const hit=this.ray.intersectObjects(this.walls,false)[0]
+   this.clearance=hit?Math.max(1.6,(hit.distance-.46)*standoff/length):20
+  }
+  back=Math.max(1.7,Math.min(back,this.clearance))
+  this.anchor.lerp(focus.set(p.x,0,p.z),1-Math.exp(-dt*22))
   if(b.hit>.14)this.shake=.086
   if(p.pose==='hit'&&p.phase<.09)this.shake=.16
   this.shake*=Math.exp(-dt*17)
-  cam.fov=49+this.rail*5+Math.max(0,standoff-back)*1.55
+  cam.fov=49+this.rail*3.4+Math.max(0,standoff-back)*1.32
   cam.updateProjectionMatrix()
-  const shake=this.shake
-  cam.position.set(p.x-f*back+shake*Math.cos(s.time*102),lift+shake*Math.sin(s.time*132),p.z-z*back)
+  const shake=this.shake*s.controls.shake
+  cam.position.set(this.anchor.x-f*back+shake*Math.cos(s.time*102),lift+shake*Math.sin(s.time*132),this.anchor.z-z*back)
   const track=clamp(d*.34,1.68,4.9)
-  focus.set(p.x+f*track,1.2+Math.min(1,d*.074),p.z+z*track)
+  const bias=s.lock&&!this.orbit?Math.max(0,1-d/5)*.44:0
+  focus.set(this.anchor.x+f*track,1.2+Math.min(1,d*.074),this.anchor.z+z*track)
+  focus.x+=(b.x-focus.x)*bias;focus.z+=(b.z-focus.z)*bias
   cam.lookAt(focus);cam.updateMatrixWorld()
  }
  private gameFrame(dt:number,s:State){
   this.follow(s,dt)
+  const sim=s.outcome?dt:Math.max(0,s.time-this.lastSim);this.lastSim=s.time
   const {b,p}=s
   for(const [id,hero] of this.heroes){
-   const a=id===p.id?p:s.terminals.find(t=>t.owner===id)
+   const echo=s.echo?.owner===id?s.echo:undefined
+   const a=id===p.id?p:s.terminals.find(t=>t.owner===id)??echo
    hero.root.visible=!!a
    if(!a)continue
    hero.root.position.set(a.x,0,a.z);hero.root.rotation.y=a.yaw
-   hero.pose(dt,a,a===p?p.charge:1)
+   hero.root.scale.setScalar(echo&&a===echo?Math.min(1,echo.life/.14):a!==p?Math.min(1,(1-a.phase)*9):1)
+   hero.pose(sim,a,a===p?p.charge:1)
   }
   for(const [id,hero] of this.extra){
    const t=id===p.id?s.terminals.find(t=>t.owner===id):undefined
    hero.root.visible=!!t
    if(t){
-    hero.root.position.set(t.x+.52,0,t.z);hero.root.rotation.y=t.yaw;hero.pose(dt,t,1)
+    hero.root.position.set(t.x,0,t.z);hero.root.rotation.y=t.yaw;hero.root.scale.setScalar(Math.min(1,(1-t.phase)*9));hero.pose(sim,t,1)
    }
   }
   const rig=this.enemy!
   void rig.lod(this.ratio<.89||this.quality==="low"||distance(p,b)>14)
-  rig.root.position.set(b.x,0,b.z);rig.root.rotation.y=b.yaw;rig.pose(dt,b)
-  this.fx.render(s,this.camera,this.ratio<.89)
+  const spec=monsters[b.id].resolve
+  const sink=b.down?clamp(Math.min((spec.down-b.down)/.24,b.down/.42),0,1):0
+  const roll=sink*spec.tilt
+  const recoil=b.stagger>0?.13*Math.sin(Math.PI*b.stagger/spec.stagger):b.hit*.17
+  rig.root.position.set(b.x,-.34*sink,b.z)
+  rig.root.rotation.set(-recoil,b.yaw,roll,'YXZ')
+  rig.root.scale.y=1-.17*sink
+  rig.pose(sim,b)
+  this.fx.render(s,this.camera,this.ratio<.89||this.quality==='low')
  }
  draw(dt:number,s?:State){
   if(this.mode==='off')return

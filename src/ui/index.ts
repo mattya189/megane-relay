@@ -1,9 +1,10 @@
 import type { State,Options,Metrics,Input } from '../types'
 import { characters,monsters,fields,quests,developer } from '../registry'
 import { Save, type Quality } from '../save'
-import { command,label,visible,heading,primary,small } from './fragments'
-import { titlePage,questPage,teamPage,bookPage,trainingPage,settingsPage,resultPage,detail } from './pages'
-import { Hud } from './hud'
+import { command,label,visible,heading,primary,small,thumb } from './fragments'
+import { titlePage,questPage,teamPage,bookPage,trainingPage,settingsPage,recordsPage,resultPage,detail } from './pages'
+import { Hud, actionPad, padSettings } from './hud'
+import {rotatedViewport} from './landscape-viewport'
 import './style.css'
 import './combat.css'
 
@@ -15,8 +16,9 @@ export interface Hooks {
   settings(options:{volume:number;quality:Quality}):void
   drill(what:'attack'|'terminal',id:string):void
   skipTutorial():void
+  nextLesson():void
 }
-type Screen='title'|'quests'|'team'|'book'|'detail'|'settings'|'train'|'load'|'battle'|'pause'|'result'|'error'
+type Screen='records'|'arrange'|'title'|'quests'|'team'|'book'|'detail'|'settings'|'train'|'load'|'battle'|'pause'|'result'|'error'
 const clamp=(x:number,min:number,max:number)=>Math.max(min, Math.min(max,x))
 export class RelayUI {
   private readonly menu:HTMLElement
@@ -27,7 +29,8 @@ export class RelayUI {
   private prev:Screen='title'
   private teamSource:Screen='title'
   private lessonSource:Screen='train'
-  private readonly pages={team:0,book:0,quests:0}
+  private readonly pages={team:0,book:0,quests:0,records:0}
+  private tab=0
   private gallery:'hero'|'boss'='hero'
   private draft:string[]=[]
   private slot=0
@@ -62,6 +65,23 @@ export class RelayUI {
         this.act('back','')
       }
     })
+    this.menu.addEventListener('pointerdown',e=>{
+      if(this.screen!=='arrange')return
+      const el=(e.target as HTMLElement).closest<HTMLElement>('[data-action]')
+      if(!el)return
+      const pad=el.parentElement!,c=this.profile.controls
+      e.preventDefault()
+      el.setPointerCapture(e.pointerId)
+      el.onpointermove=ev=>{
+        if(ev.pointerId!==e.pointerId)return
+        const rect=pad.getBoundingClientRect()
+        const px=(ev.clientX-rect.left)/rect.width,py=(ev.clientY-rect.top)/rect.height
+        const x=rotatedViewport.matches?py:px,y=rotatedViewport.matches?1-px:py
+        c.positions[el.dataset.action!]={x:clamp(x,0,1),y:clamp(y,0,1)}
+        padSettings(this.menu,c)
+      }
+      el.onlostpointercapture=()=>{el.onpointermove=null;this.save.save()}
+    })
     this.applySettings()
     this.render('title')
   }
@@ -92,6 +112,11 @@ export class RelayUI {
         el.nextElementSibling!.textContent=value+'%'
       }
       this.applySettings(); this.save.save()
+    } else if(this.screen==='settings'&&Object.hasOwn(this.profile.controls,name)&&name!=='positions'){
+      const choice=name==='simple'?value==='1':el.type==='checkbox'?el.checked:Number(value)/100
+      Object.assign(this.profile.controls,{[name]:choice})
+      if(el.type==='range')el.nextElementSibling!.textContent=value+'%'
+      this.save.save()
     } else if(el.type==='checkbox' && this.screen==='train') {
       Object.assign(this.training,{[name]:el.checked})
     }
@@ -105,7 +130,12 @@ export class RelayUI {
         if(screen==='pause'||screen==='result'||screen==='error') this.hooks.exit()
         this.render(cmd); break
       case 'book': this.gallery='hero';this.pages.book=0;this.render('book'); break
-      case 'settings': this.render('settings'); break
+      case 'records':this.pages.records=0;this.render('records');break
+      case 'settings':this.tab=0;this.render('settings');break
+      case 'settingsTab':this.tab=number;this.render('settings');break
+      case 'arrange':this.render('arrange');break
+      case 'resetPad':p.controls.positions={};this.save.save();this.render('arrange');break
+      case 'nextLesson':this.hooks.nextLesson();break
       case 'heroes': case 'bosses':
         this.gallery=cmd==='heroes'?'hero':'boss'
         this.pages.book=0
@@ -115,7 +145,7 @@ export class RelayUI {
         this.detailMode=cmd==='info'?'boss':'hero'
         this.render('detail'); break
       case 'next': case 'prev':
-        if(screen==='team'||screen==='quests'||screen==='book'){
+        if(screen==='team'||screen==='quests'||screen==='book'||screen==='records'){
           this.pages[screen]=Math.max(0,this.pages[screen]+(cmd==='next'?1:-1))
           this.render(screen)
         }
@@ -163,7 +193,7 @@ export class RelayUI {
         break
       case 'tutorial':
         this.lessonSource=screen;this.questId=''
-        this.launch({tutorial:true,training:true,monster:'boarscissor',team:['greatsword','tachi','flare'],points:60})
+        this.launch({tutorial:true,training:true,monster:'boarscissor',team:['greatsword','tachi','flare'],points:1000})
         break
       case 'skip':
         p.tutorialSeen=true;this.save.save()
@@ -182,6 +212,8 @@ export class RelayUI {
         break
       case 'back':
         if(screen==='pause')this.resume()
+        else if(screen==='arrange'){this.save.save();this.render('settings')}
+        else if(screen==='records')this.render('quests')
         else if(screen==='detail') this.render(this.prev)
         else if(screen==='team') this.render(this.teamSource)
         else if(screen!=='title') this.act('title','')
@@ -193,6 +225,7 @@ export class RelayUI {
   }
 
   private launch(o:Options) {
+    o.controls=this.profile.controls
     this.options=o
     this.render('load')
     this.hooks.launch(o)
@@ -219,7 +252,16 @@ export class RelayUI {
         break
       case 'team': this.set(screen,teamPage(this.draft,this.slot,this.pages.team,this.teamSource==='train'));break
       case 'quests': this.set(screen,questPage(p,this.pages.quests));break
-      case 'settings': this.set(screen,settingsPage(p));break
+      case 'records':this.set(screen,recordsPage(p,this.pages.records));break
+      case 'arrange':{
+        this.set(screen,`<div class="arrange-help"><b>ドラッグで移動</b>${small('resetPad','swap','初期配置')}${primary('back','決定')}</div>${actionPad}`)
+        padSettings(this.menu,p.controls)
+        const names:Record<string,string>={attack:'攻撃',main:'技1',sub:'技2',third:'技3'}
+        for(const [key,text] of Object.entries(names))this.menu.querySelector('[data-action='+key+'] span')!.textContent=text
+        for(const i of [1,2])this.menu.querySelector('[data-action=swap'+i+'] span')!.innerHTML=thumb(characters[team[i]])
+        break
+      }
+      case 'settings':this.set(screen,settingsPage(p,this.tab));break
       case 'book': this.set(screen,bookPage(this.gallery,this.pages.book,p));break
       case 'train': this.set(screen,trainingPage(p,this.training));break
       case 'detail':

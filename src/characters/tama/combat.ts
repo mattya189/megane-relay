@@ -5,14 +5,15 @@ import { clamp } from '../weapon'
 import { naganotama as cfg,arts,tamaSlots,tamaBranch,collapseDamage,fieldPulses } from './moves'
 
 function field(c:PlayerController){
-  if(!c.stamina(cfg.fieldCost))return
+  if(c.meter<pointRules.tama.fixed||!c.stamina(cfg.fieldCost))return
+  c.g.spend(pointRules.tama.fixed,'劇毒')
   const v=c.vars
   c.lock('main')
   const at={x:c.p.x,z:c.p.z}
   const start=c.now
   const source=c.source('main','劇毒',undefined,true)
   v.field=start+cfg.duration;v.fieldFollow=1;v.collapse=0
-  let pulses=0,total=0,step=0,angle=0,used=false
+  let pulses=0,step=0,angle=0,used=false
   c.g.sound('magic-charge')
   c.task(dt=>{
     const live=c.s.turn===source.turn
@@ -32,17 +33,16 @@ function field(c:PlayerController){
     const radius=cfg.radius+(cfg.finalRadius-cfg.radius)*clamp(age/cfg.duration)
     while(!v.collapse&&pulses<fieldPulses&&age+1e-8>=(pulses+1)*cfg.tick){
       pulses++
-      if(c.contact(radius,6.29,at))total+=c.hit({...source,from:at},cfg.poisonDamage)
+      if(c.contact(radius,6.29,at))c.hit({...source,from:at},cfg.poisonDamage)
       c.fx('ring',at,cfg.blastColor,radius,.27)
     }
     if(c.now+1e-8>=(v.collapse||v.field)){
       const label=v.collapse?'劇毒大凝縮':'劇毒爆発'
-      if(live)c.g.spend(total+pointRules.tama.fixed,label)
       c.fx('blast',at,cfg.blastColor,cfg.blastRadius,.47)
       c.g.sound(v.collapse?'tama-collapse':'beam-release')
       if(c.contact(cfg.blastRadius,6.29,at))c.hit({...source,from:at,name:label,gain:0},v.collapse?collapseDamage(pulses):cfg.blastDamage)
       v.field=v.fieldFollow=v.collapse=0
-      if(live&&!c.s.outcome)c.start({name:'反動',clip:'spent',pose:'skill',duration:cfg.fatigue})
+      if(live&&!c.s.outcome&&!c.frame)c.start({name:'反動',clip:'spent',pose:'skill',duration:cfg.fatigue})
       return false
     }
     c.fx('warn',at,cfg.color,radius,dt*1.1)
@@ -57,11 +57,11 @@ export default {
   guard(c){c.vars.guard=c.now+.95},
   status(c){return c.vars.field?'劇毒 '+Math.max(0,c.vars.field-c.now).toFixed(1)+'s':c.vars.tag>c.now?'毒玉付着':''},
   view(c,key,v){
-    if(key==='main'){v.disabled=!!c.vars.field;v.amount='毒+200'}
+    if(key==='main'){v.disabled ||= !!c.vars.field;v.amount='200'}
     if(key==='third'||key==='sub'){
       const move=branch(c,key)
       v.name=arts[move].short
-      if(move==='collapse'){v.type='free';v.amount='毒+200'}
+      if(move==='collapse'){v.type='free';v.amount=''}
     }
   },
   run(c,key){
@@ -79,7 +79,7 @@ export default {
         c.g.sound('beam-release')
         c.fx('beam',c.p,0xf2ffcb,.1+.3*ratio,.18,end)
         if(contact)c.hit(c.source(key,'眼鏡光線',undefined,true),Math.round(cfg.beamMin+(cfg.beamMax-cfg.beamMin)*ratio**1.25))
-        c.start({name:'眼鏡光線',clip:'recoil',duration:cfg.beamRecovery,next:'beam',grace:.45})
+        c.start({name:'眼鏡光線',clip:'recoil',release:.075,duration:cfg.beamRecovery,next:'beam',grace:.45})
       },undefined,cfg.beamTime+.7,'beam')
     }else{
       const v=c.vars
@@ -90,7 +90,7 @@ export default {
       if(id==='collapse')v.collapse=c.now+m.duration
       const source=c.source(key,m.label,undefined,true)
       c.aim();c.lock(key)
-      c.start({name:m.label,pose:'skill',clip:id,duration:m.duration,onStep(t,prev){
+      c.start({name:m.label,pose:'skill',clip:id,duration:m.duration,release:m.times.at(-1),onStep(t,prev){
         for(const beat of m.times){
           if(t+1e-8<beat||prev+1e-8>=beat||id==='collapse')continue
           if(slot==='charge'){

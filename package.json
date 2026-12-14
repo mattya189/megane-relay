@@ -1,6 +1,6 @@
 {
   "name": "megane-relay",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -26,6 +26,7 @@
     "test:pages": "node tools/pages-check.mjs",
     "test:portable": "node tools/test-portable.mjs",
     "publish:new": "node tools/publish-new.mjs",
+    "test:perf": "npm run generate && node tools/perf-check.mjs",
     "test:rigs": "node tools/check-boss-rigs.mjs",
     "test:heroes": "node tools/thumbs-heroes.mjs --check"
   },

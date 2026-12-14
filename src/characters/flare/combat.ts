@@ -27,7 +27,7 @@ export default {
       c.g.spend(cost,spell.name)
       c.g.sound('magic-charge')
       c.fx('ring',c.p,spell.color,spell.radius,spell.release)
-      c.start({name:src.name,pose:'skill',clip:spell.clip,duration:spell.duration,dodge:spell.release+spell.dodgeDelay,onStep(t,prev){
+      c.start({name:src.name,pose:'skill',clip:spell.clip,duration:spell.duration,release:spell.release,interruptible:tier!==2,dodge:spell.release+spell.dodgeDelay,onStep(t,prev){
         if(prev<spell.release&&t>=spell.release){
           c.g.sound(spell.sound)
           c.fx('blast',c.p,spell.color,spell.radius,.55)
@@ -41,7 +41,7 @@ export default {
       const at={x:c.p.x,z:c.p.z}
       const end={...at}
       c.g.sound('dodge')
-      c.start({name:src.name,duration:emberHop.duration,pose:'skill',clip:quick?'Cross':'Dodge',onStep(t,prev){
+      c.start({name:src.name,duration:emberHop.duration,release:.24,pose:'skill',clip:quick?'Cross':'Dodge',onStep(t,prev){
         c.travel(t,prev,3.54,0,emberHop.moveDuration,angle)
         end.x=c.p.x;end.z=c.p.z
       }})
@@ -60,7 +60,7 @@ export default {
       const src=c.source(key,normal?'魔弾':quick?'連火弾':'集火弾',undefined,true)
       const frames=normal?[.25]:twin?[.15,.3]:[.35]
       c.start({name:src.name,pose:'skill',clip:normal?'EnergyShot':twin?'Twin':'Focus',
-        duration:normal?.5:twin?.55:.70,dodge:normal?.35:twin?.53:.57,next:normal?'bolt':undefined,
+        release:frames.at(-1),duration:normal?.5:twin?.55:.70,dodge:normal?.35:twin?.53:.57,next:normal?'bolt':undefined,
         onStep(t,prev){
           for(const frame of frames)if(t>=frame&&prev<frame){
             c.g.sound('magic-shot')

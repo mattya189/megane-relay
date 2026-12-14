@@ -34,7 +34,7 @@ export function titlePage(profile:Profile) {
 }
 
 export function questPage(p:Profile,page:number) {
-  return `${heading('クエスト選択','QUEST',small('tutorial','train','交代の練習'))}
+  return `${heading('クエスト選択','QUEST',small('records','time','討伐記録')+small('tutorial','train',p.tutorialSeen?'戦闘練習':'初めての戦闘'))}
     <div class="quests">${section(missions,page,3).map((q,i)=>questCard(q,3*page+i+1,p.best[q.id])).join('')}</div>
     <footer>${party(p.team)}${pager(page,missions.length,3)}</footer>`
 }
@@ -49,7 +49,7 @@ export function bookPage(mode:'hero'|'boss',page:number,p:Profile) {
       return questCard(q,i+3*page+1,p.best[q.id],true)
     }).join('')}
     </div>
-    <footer><span>${hero?'技・派生・終末技':'攻撃の予兆と対処法'}</span>${pager(page,hero?roster.length:beasts.length,size)}</footer>`
+    <footer><span>${hero?'技・派生・始動技・終末技':'攻撃の予兆と対処法'}</span>${pager(page,hero?roster.length:beasts.length,size)}</footer>`
 }
 
 export function detail(item:Character|Monster,p:Profile) {
@@ -78,7 +78,7 @@ const switches=[['infiniteHp','無限HP'],['infiniteStamina','無限スタミナ
 
 export function trainingPage(p:Profile,o:Options) {
   const monster=monsters[o.monster]
-  return `${heading('トレーニング','TRAINING',small('tutorial','train','交代の練習'))}
+  return `${heading('トレーニング','TRAINING',small('tutorial','train',p.tutorialSeen?'戦闘練習':'初めての戦闘'))}
     <div class="training">
       <div class="target" data-boss="${monster.base||monster.id}">
         ${thumb(monster)}
@@ -93,21 +93,61 @@ export function trainingPage(p:Profile,o:Options) {
     <footer>${party(p.team)}${primary('drillStart','訓練開始')}</footer>`
 }
 
-export function settingsPage(p:Profile) {
-  return `${heading('設定','OPTIONS')}<div class="settings">
-    <section>
-      <h3>サウンドと操作</h3>
-      <label>音量<input name="volume" type="range" min="0" max="100" value="${Math.round(p.volume*100)}"><output>${Math.round(p.volume*100)}%</output></label>
-      <label>スティック感度<input name="sensitivity" type="range" min="50" max="150" value="${Math.round(p.sensitivity*100)}"><output>${Math.round(p.sensitivity*100)}%</output></label>
+export function recordsPage(p:Profile,page:number) {
+  return `${heading('端末の討伐記録','BEST TIMES')}
+   <div class="record-grid">${section(missions,page,3).map(q=>`<article>
+    <h3>${monsters[q.monster].name}</h3>
+    <small>自由交代　上位5件</small>
+    ${Array.from({length:5},(_,i)=>{
+      const run=p.ranks[q.id]?.[i]
+      return `<div><b class="en">${i+1}</b><strong class="en">${run?fullTime(run.time):'––:––'}</strong>
+        <span>${run?run.team.map(id=>characters[id].name).join('・'):''}</span></div>`
+    }).join('')}
+    <p>旧版ベスト　${p.legacy[q.id]?fullTime(p.legacy[q.id]):'記録なし'}</p>
+   </article>`).join('')}</div>
+   <footer><span>トレーニングは記録対象外</span>${pager(page,missions.length,3)}${primary('back','戻る')}</footer>`
+}
+export function settingsPage(p:Profile,tab=0) {
+  const c=p.controls
+  const slider=(key:string,text:string,value:number,min:number,max:number)=>
+    `<label>${text}<input name="${key}" type="range" min="${min}" max="${max}" value="${Math.round(value*100)}"><output>${Math.round(value*100)}%</output></label>`
+  const toggle=(key:string,text:string,value:boolean)=>`<label>${text}<input type="checkbox" name="${key}" ${value?'checked':''}></label>`
+  const tabs='<div class="tabs">'+['基本','戦闘補助','ボタン'].map((name,i)=>command('settingsTab',name,i===tab?'active':'',String(i))).join('')+'</div>'
+  const basic=`<section>
+      <h3>サウンドと画質</h3>
+      ${slider('volume','音量',p.volume,0,100)}
+      ${toggle('cue','パリィ予告音',c.cue)}
       <label>画質<select name="quality">${(['auto','low','high'] as const).map((q,i)=>`<option value="${q}" ${q===p.quality?'selected':''}>${['自動','軽量','高画質'][i]}</option>`).join('')}</select></label>
+      ${slider('effects','エフェクト量',c.effects,25,100)}
     </section>
     <section class="key-guide">
       <h3>基本操作</h3>
-      <p>左スティックで移動。画面を左右にドラッグして視点を変更。</p>
-      ${[['WASD','移動'],['J','攻撃'],['K / E / R','固有技'],['Space','回避'],['L','ガード'],['H','回復薬'],['Q','照準'],['Esc','一時停止']].map(([k,txt])=>`<span><kbd>${k}</kbd>${txt}</span>`).join('')}
-    </section>
-  </div>
-  <footer><a href="${url('licenses/credits.html')}" target="_blank" rel="noopener">素材クレジット ↗</a>${primary('back','決定')}</footer>`
+      <p>左で移動、空き領域をドラッグして視点変更。右の顔で交代。</p>
+      ${[['WASD','移動'],['J','攻撃・反撃'],['K / E / R','技1・2・3'],['1 / 2','交代'],['Space','回避'],['L','ガード'],['H','回復薬'],['Q','照準'],['Esc','中断']].map(([k,txt])=>`<span><kbd>${k}</kbd>${txt}</span>`).join('')}
+    </section>`
+  const assist=`<section>
+    <h3>交代と攻撃</h3>
+    <label>交代方式<select name="simple"><option value="0" ${!c.simple?'selected':''}>直接交代</option><option value="1" ${c.simple?'selected':''}>簡単交代</option></select></label>
+    ${toggle('approach','近接攻撃の接近補助',c.approach)}
+    ${toggle('aim','攻撃方向を自動補正',c.aim)}
+    <p>簡単交代は顔1つで A → B → C の順に交代。</p>
+   </section><section>
+    <h3>視点と移動</h3>
+    ${toggle('locked','開始時にロックオン',c.locked)}
+    ${slider('camera','カメラ感度',c.camera,40,200)}
+    ${slider('shake','画面の揺れ',c.shake,0,100)}
+    ${slider('sensitivity','スティック感度',p.sensitivity,50,150)}
+   </section>`
+  const pad=`<section><h3>操作ボタン</h3>
+    ${slider('buttonSize','大きさ',c.buttonSize,80,120)}${slider('opacity','不透明度',c.opacity,35,100)}
+    ${primary('arrange','配置を編集')}
+   </section><section><h3>交代の合図</h3>
+    <p>白い光はクイックリレーの合図。消費が300 PTに達すると、顔の金枠と ⇄ が点灯する。</p>
+    <p>金の二重円が重なったら、敵に攻撃を当ててパリィ。ジャスト回避の直後は光る通常攻撃で反撃。</p>
+    <p>3つのマークは編成順。15秒以内に全員が攻撃を当てるとトリプルリレー。</p>
+   </section>`
+  return `${heading('設定','OPTIONS',tabs)}<div class="settings">${[basic,assist,pad][tab]}</div>
+   <footer><a href="${url('licenses/credits.html')}" target="_blank" rel="noopener">素材クレジット ↗</a>${primary('back','決定')}</footer>`
 }
 export function resultPage(s:State,isBest:boolean,stored:boolean) {
   const won=s.outcome==='win'
@@ -116,10 +156,10 @@ export function resultPage(s:State,isBest:boolean,stored:boolean) {
     <span class="en">${won?'QUEST CLEAR':'QUEST FAILED'}</span>
     <h2>${won?'討伐成功':'討伐失敗'}</h2>
     <h3>${monsters[s.b.id].name}　${s.field.name}</h3>
-    <div class="times"><b class="en">${fullTime(s.time)}</b>
+    <div class="times"><b class="en">${fullTime(s.elapsed||s.time)}</b>
       ${test?'練習・記録対象外':!stored?'保存不可':isBest?'自己ベスト':''}
     </div>
-    <p>交代 ${s.turn} 回　 終末技 ${s.terminalCount} 回　 トリプル ${s.tripleCount} 回　 獲得 ${Math.round(s.pointsGained)} PT</p>
+    <p>交代 ${s.turn}　クイック ${s.quickCount}　強化 ${s.terminalCount}　トリプル ${s.tripleCount}　パリィ ${s.parries}　崩壊 ${s.downs}</p>
     <nav>${small('title','back','タイトル')}${small(test?'train':'quests','quest',test?'訓練設定':'クエスト選択')}${primary('retry','再挑戦')}</nav>
   </div>`
 }

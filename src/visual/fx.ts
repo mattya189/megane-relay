@@ -17,6 +17,8 @@ const css=(n:number)=>'#'+n.toString(16).padStart(6,'0')
 export class FX {
  root=new Group()
  private summons=new Summons()
+ private hints=new Map<string,State['effects'][number]>()
+ prepare(s:State){return this.summons.prepare(s)}
  get summonPaths(){return this.summons.assets}
  private pool:Mesh<BufferGeometry,MeshBasicMaterial>[]=[]
  private cursor=0
@@ -57,6 +59,42 @@ export class FX {
   c.lineWidth=Math.max(3,size*.17);c.strokeStyle='#130f1e';c.strokeText(str,0,0)
   c.fillStyle=css(color);c.fillText(str,0,0);c.restore()
  }
+ private parry(x:number,y:number,u:number,open:boolean,burst=-1){
+  const c=this.ctx,r=Math.max(14,Math.min(31,this.h*.043))
+  const outer=r*(1+.96*(1-u))
+  c.save();c.translate(x,y);c.lineCap='round'
+  if(burst>=0)c.globalAlpha=Math.max(0,1-burst)
+  const ring=(radius:number,width:number,color:string,marks=false)=>{
+    c.beginPath()
+    for(let i=0;i<4;i++){
+      const a=i*tau/4
+      c.moveTo(Math.cos(a+.09)*radius,Math.sin(a+.09)*radius)
+      c.arc(0,0,radius,a+.09,a+tau/4-.09)
+      if(marks){c.moveTo(Math.cos(a)*(radius-3),Math.sin(a)*(radius-3));c.lineTo(Math.cos(a)*(radius+5),Math.sin(a)*(radius+5))}
+    }
+    c.lineWidth=width+2.5;c.strokeStyle='#170e06d9';c.stroke()
+    c.lineWidth=width;c.strokeStyle=color;c.stroke()
+  }
+  if(burst>=0){
+    ring(r*(1+burst*1.45),2,'#ffe480')
+    for(let i=0;i<12;i++){
+      c.rotate(tau/12)
+      c.fillStyle=i%2?'#ffb83f':'#fffce9'
+      c.fillRect(r*(1+burst*1.8),-1,(1-burst)*r*.85,2)
+    }
+  }else{
+    ring(r,open?4:1.7,open?'#ffbe23':'#fff2ba',true)
+    if(open){
+      c.shadowBlur=7;c.shadowColor='#ffbb26'
+      ring(r,1.8,'#fffef1')
+      for(let i=0;i<4;i++){
+        c.rotate(tau/4);c.beginPath();c.moveTo(0,-r-4);c.lineTo(-4,-r-10);c.lineTo(4,-r-10)
+        c.fillStyle='#ffdd52';c.fill()
+      }
+    }else ring(outer,2.3,'#ffc139')
+  }
+  c.restore()
+ }
  render(s:State,camera:PerspectiveCamera,low:boolean){
   const {w,h,ctx:c}=this
   c.clearRect(0,0,w,h)
@@ -83,17 +121,21 @@ export class FX {
   }
   if(s.chain>0||s.mark>0||s.analysis>0)this.take(ring,s.mark?0xbc56ff:0x66efff,.89,b.x,.09,b.z).scale.setScalar(2.04)
   let label=0
-  const hints=new Map<string,typeof s.effects[number]>()
+  const hints=this.hints;hints.clear()
+  const particles=Math.max(1,Math.round((low?3:7)*s.controls.effects))
+  const budget=low?62:98
+  const telegraph=!!b.parry
+  // The final overlay pass is independent of the 3D particle budget.
   for(const e of s.effects){
    const q=Math.min(1,(e.age??0)/e.life),a=1-q,{x,z,kind,radius:r,color,yaw=0}=e
-   if(kind==='link'||kind==='handoff'||kind==='info'){hints.set(kind,e);continue}
+   if(kind==='link'||kind==='handoff'||kind==='info'||kind==='shatter'){hints.set(kind,e);continue}
    const v=project(x,e.y??1,z)
    if((Math.abs(v.x)>1.34||Math.abs(v.y)>1.4||v.z>1)&&!e.end&&r<2.3)continue
    if(e.text&&v.z<1){
     const u=(1+v.x)*w/2,dy=(1-v.y)*h/2
-    this.text(e.text,u+Math.sin((s.time-(e.age??0))*38)*h*.054,dy-h*(.08*q+.026*(label++%2)),color,Math.max(18,h*.047)*r*(1+.31*Math.exp(-q*8)),a*2.8,true)
+    this.text(e.text,u+(telegraph?h*.117:0)+Math.sin((s.time-(e.age??0))*38)*h*.054,dy-h*(.08*q+.026*(label++%2)),color,Math.max(18,h*.047)*r*(1+.31*Math.exp(-q*8)),a*2.8,true)
    }
-   if(this.cursor>=112)continue
+   if(this.cursor>=budget&&!['line','warn','ring','beam','orb','summon'].includes(kind))continue
    if(kind==='warn'){
     let geo:BufferGeometry=disc
     if(e.arc&&e.arc<tau-.02){
@@ -126,12 +168,17 @@ export class FX {
     const m=this.take(arc,color,a*.94,x,e.y??1.05,z,true)
     m.rotation.order='YXZ';m.rotation.y=yaw+(q-.5)*1.65;m.rotation.z=.29*Math.sin(2*yaw+1.15)
     m.scale.setScalar(r*(.66+.34*Math.sin(q*2.1)))
+    if(!low&&s.controls.effects>.5&&!telegraph){
+     const trail=this.take(arc,color,a*.36,x,(e.y??1.05)-.115,z,true)
+     trail.rotation.copy(m.rotation);trail.rotation.y-=.31
+     trail.scale.copy(m.scale).multiplyScalar(.935)
+    }
    }else if(kind==='blast'||kind==='burst'){
     if(kind==='blast'){
-     this.take(ball,color,.42*a,x,.5,z,true).scale.setScalar(r*(1-a**3))
+     this.take(ball,color,(telegraph?.14:.35)*a,x,.5,z,true).scale.setScalar(r*(1-a**3))
      this.take(ring,color,a,x,.119,z).scale.setScalar(r*Math.sqrt(q))
     }
-    for(let j=0;j<(low?4:8)&&this.cursor<112;j++){
+    for(let j=0;j<particles&&this.cursor<budget;j++){
      const angle=j*2.3999,k= Math.sqrt(q)*r*(.5+.055*j)
      const m=this.take(shard,j%3?color:0xffebe2,a,x+Math.sin(angle)*k,(e.y??.7)+k*(.32+.35*(j%3))-.6*q*q,z+Math.cos(angle)*k,true)
      m.rotation.order='YXZ';m.rotation.y=angle;m.rotation.x=-.45-.2*(j%3)+q*.6
@@ -140,10 +187,23 @@ export class FX {
    }
   }
   for(let i=this.cursor;i<this.pool.length;i++)this.pool[i].visible=false
+  if(s.slow>0){
+   c.save();c.strokeStyle='rgba(101,235,255,'+s.slow*2.6+')';c.lineWidth=8
+   c.shadowColor='#6eeaff';c.shadowBlur=26;c.strokeRect(0,0,w,h);c.restore()
+  }
+  if(b.parry&&!s.outcome){
+   const at=project(b.x,1.55,b.z)
+   if(at.z<1&&at.z>0)this.parry((1+at.x)*w/2,(1-at.y)*h/2,b.parry.progress,b.parry.open)
+  }
   for(const e of hints.values()){
+   if(e.kind==='shatter'){
+    const at=project(e.x,1.55,e.z)
+    if(at.z<1)this.parry((1+at.x)*w/2,(1-at.y)*h/2,1,true,(e.age??0)/e.life)
+    continue
+   }
    const link=e.kind==='link',info=e.kind==='info',t=(e.age??0)/e.life
-   this.text(e.text??'',w*(link?.61:.5),h*(link?.35:info?.69:.239)-t*h*.038,e.color,
-    Math.max(14,h*(link?.062:info?.032:.045))*(1+.21*Math.exp(-t*8)),Math.min(1,(1-t)*3),true)
+   this.text(e.text??'',w*.5,h*(link?.24:info?.69:.239)-t*h*.038,e.color,
+    Math.max(14,h*(link?.044:info?.032:.045))*(1+.21*Math.exp(-t*8)),Math.min(1,(1-t)*3),true)
   }
  }
 }
