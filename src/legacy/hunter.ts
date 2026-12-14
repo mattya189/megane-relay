@@ -497,6 +497,15 @@ export class HunterModel {
     this.costume?.pose(this.costumeRig)
     return run > .18 && lastStep !== Math.floor((this.stride + Math.PI*.5) / Math.PI)
   }
+  // The tip is 2.06 metres from the grip. Match terminal collision exactly:
+  // .58 + 2.06 = 2.64 along +Z, rotated by the same six-turn body yaw.
+  spinBlade(t:number) {
+    this.weapon.position.set(0,1.07-this.posture.position.y,.58)
+    this.weapon.rotation.set(Math.PI/2,.09*Math.sin(12*Math.PI*t),0,'XYZ')
+    this.posture.updateWorldMatrix(true,true)
+    this.placeArm(1,this.grip,false)
+    this.placeArm(0,this.secondGrip,false)
+  }
   private placeArm(i: number, grip: Object3D, free: boolean, handTarget?:Vector3) {
     const side = i === 0 ? -1 : 1
     const shoulder = this.shoulder.set(side*.38,.45,0)

@@ -20,17 +20,18 @@
     "create:character": "node tools/create.mjs character",
     "create:terminal": "node tools/create.mjs terminal",
     "create:field": "node tools/create.mjs field",
-    "create:quest": "node tools/create.mjs quest"
+    "create:quest": "node tools/create.mjs quest",
+    "test:ui": "npm run generate && node tools/ui-check.mjs"
   },
   "dependencies": {
     "three": "0.180.0"
   },
   "devDependencies": {
-    "@types/three": "0.180.0",
     "@types/node": "^24.0.0",
-    "typescript": "5.9.3",
-    "vite": "6.4.1",
+    "@types/three": "0.180.0",
+    "playwright-core": "^1.55.0",
     "tsx": "^4.20.6",
-    "playwright-core": "^1.55.0"
+    "typescript": "5.9.3",
+    "vite": "6.4.1"
   }
 }

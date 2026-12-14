@@ -58,10 +58,10 @@ export function makeMimic(portrait:Texture) {
       time+=dt
       const t=a.phase
       const terminal=a.pose==='terminal'
-      const state=terminal?'idle':a.pose==='skill'?'swing':a.pose as HunterPose
+      const state=terminal||a.pose==='select'||a.pose==='victory'?'idle':a.pose==='skill'?'swing':a.pose==='defeat'?'down':a.pose as HunterPose
       const move=a.clip&&Object.hasOwn(spec,a.clip)?a.clip as Move:undefined
       box.animate(state,state==='swing'?a.swing??3*t:state==='charge'?charge:t,dt,state==='run'?1:0,
-        a.combo??0,charge>.02,move,a.pt??t)
+        a.combo??0,charge>.02||a.combo===3,move,a.pt??t)
       const emerge=terminal?smooth(t/.10)*(1-smooth((t-.918)/.082)):0
       const pulse=Math.sin(time*3.94)
       const resting=state==='idle'||state==='run'

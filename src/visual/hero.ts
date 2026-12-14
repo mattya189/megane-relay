@@ -156,10 +156,12 @@ async function makeHunter(id:string,portrait:Texture):Promise<HeroRig>{
       model.lightPrankster(terminal?1-t:charge*.7)
       if(terminal)model.root.position.y=.31*Math.sin(Math.PI*t)
     }
-    const art=clip&&Object.hasOwn(swordNames,clip)&&id==='greatsword'?clip as SwordPose:undefined
+    const drawing=clip==='linked'||clip==='rushCharge'
+    const art=clip&&(!drawing||state==='charge')&&Object.hasOwn(swordNames,clip)&&id==='greatsword'?clip as SwordPose:undefined
     if(terminal&&id==='greatsword'){
       model.root.rotation.y=12*Math.PI*t
       model.pose('swing',1.38+.105*Math.sin(t*12*Math.PI),dt,0,0,false,false,false,'wheel')
+      model.spinBlade(t)
       return
     }
     model.pose(state,art==='counter'||art==='parry'?time:phase,dt,a.combo??0,run,false,clip==='sidePlant',a.pose==='reload',art)

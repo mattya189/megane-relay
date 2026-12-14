@@ -25,10 +25,21 @@ export function makeFace(texture:Texture, xRadius:number, yRadius:number, zRadiu
     shader.fragmentShader='varying vec3 skull; uniform sampler2D portrait;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec2 p=skull.xy;
       float temple=smoothstep(.27,.72,p.y);
-      float sx=p.x<0. ? 454.+158.*p.x-temple*153. : 408.+67.*p.x;
-      vec2 pixel=vec2(495.+sx*p.x+31.*(1.-smoothstep(-1.,-.67,p.x)),790.-580.*p.y-53.*p.x);
-      vec2 ref=vec2(pixel.x/1152.,1.-pixel.y/1536.);
+      float sx=p.x<0. ? 419.+66.*p.x-temple*154. : 408.+67.*p.x;
+      vec2 pixel=vec2(495.+sx*p.x,790.-580.*p.y-53.*p.x);
+      vec2 ref=vec2(max(243.,pixel.x)/1152.,1.-pixel.y/1536.);
       vec3 sampleRGB=texture2D(portrait,ref).rgb;
+      // Wrap the near temple around the head. The lens in the photograph
+      // ends against a cutout; close the rim where the side view begins.
+      float q=abs(p.y-.136);
+      float lens=1.-smoothstep(.174,.222,q);
+      float boundary=p.x+.769-1.4*q*q;
+      float shadow=1.-smoothstep(-.025,.00,boundary);
+      float joint=1.-smoothstep(.019,.043,abs(boundary));
+      float bar=(1.-smoothstep(.018,.042,abs(p.y-.246)))*(1.-smoothstep(-.786,-.72,p.x));
+      vec3 side=mix(vec3(.26,.116,.099),vec3(.184,.082,.057),smoothstep(.065,.32,p.y));
+      sampleRGB=mix(sampleRGB,side,shadow*lens);
+      sampleRGB=mix(sampleRGB,vec3(.012,.012,.02),max(joint*lens,bar));
       float edge=smoothstep(.065,.357,skull.z);
       // Reject only near-white paper around the silhouette, preserving teeth.
       float paper=smoothstep(.40,.71,min(min(sampleRGB.r,sampleRGB.g),sampleRGB.b));

@@ -73,12 +73,12 @@ export function boarMotion(asset: Group, clips: AnimationClip[], mixer: Animatio
     const swing = power === 'tusk' || power === 'combo' ? lerp(-.78, .81, smoothstep(clock, -.09, .46)) : 0
     const lift = power === 'lift' ? smoothstep(clock, -.03, .34) : 0
     // Bend both knees in opposition so the body can dip without sinking its toes.
-    const bend = .066 * (1 + breath) + .23 * headWeight + .11 * weight + .53 * down
+    const bend = .066 * (1 + breath) + .23 * headWeight + .11 * weight + .46 * down
     const lean = .025 * breath + .12 * gait + .33 * headWeight * (1 - lift * 1.46)
-      + weight * (.36 * strike - (slam ? .22 : .09)) - .15 * recoil + .69 * down
+      + weight * ((shield ? -.09 : .29) * strike - (slam ? .17 : .09)) - .15 * recoil + .69 * down
     hip.position.copy(origin)
     hip.position.x += .095 * march + .19 * weight - .46 * collapse
-    hip.position.z += .1 * gait + .22 * weight * strike + .19 * headWeight
+    hip.position.z += .1 * gait + (shield ? -.15 : .13) * weight * strike + .19 * headWeight
     hip.rotation.set(.06 * down, .08 * march, -.08 * collapse)
     let support = Infinity
     for (const {side, nodes, sole} of feet) {
@@ -100,12 +100,12 @@ export function boarMotion(asset: Group, clips: AnimationClip[], mixer: Animatio
     rig.Head.rotation.set(.025 * sin(t * 3.2 - .45) - .37 * lift * headWeight + .25 * down, .12 * swing * headWeight + .09 * sin(t * 1.75), .12 * recoil)
     rig.Mane.rotation.x = -.075 * sin(t * 3.2 - .6) + .2 * headWeight + .13 * march
     rig.Mantle.rotation.z = -.06 * breath - .12 * weight
-    rig.LeftUpperArm.rotation.set(.33 * march, -.16 * headWeight + .19 * weight, .17 * weight + .06 * breath + .63 * collapse)
-    rig.LeftForearm.rotation.set(-.28 * weight - .08 * breath, -.19 * headWeight, .19 * recoil)
+    rig.LeftUpperArm.rotation.set(.33 * march, -.16 * headWeight + .19 * weight, .17 * weight + .06 * breath + .79 * collapse)
+    rig.LeftForearm.rotation.set(-.28 * weight - .08 * breath, -.19 * headWeight, .19 * recoil + .27 * collapse)
     rig.LeftHand.rotation.x = .19 * sin(t * 3.2 - 1) + .09 * march
     // Solve in the local chest frame. The planted reach keeps the giant claw
     // centred near (-.55, 1.3, 2.7), including during the running combo.
-    shoulder.rotation.set(.04 * march, .09 * march, -.11 - .029 * breath - .15 * gait - .1 * down)
+    shoulder.rotation.set(.04 * march, .09 * march, -.11 - .029 * breath - .15 * gait + .29 * collapse)
     if (weight > 0) {
       const startX = slam ? -2.36 : grab ? -2.09 : -3
       const startY = slam ? 5.54 : scrape ? 1.06 : push ? 2.74 : 2.01
