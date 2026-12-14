@@ -119,7 +119,7 @@ export function resultPage(s:State,isBest:boolean,stored:boolean) {
     <div class="times"><b class="en">${fullTime(s.time)}</b>
       ${test?'練習・記録対象外':!stored?'保存不可':isBest?'自己ベスト':''}
     </div>
-    <p>交代 ${s.turn} 回　 終末技 ${s.terminalCount} 回　 獲得 ${Math.round(s.pointsGained)} PT</p>
+    <p>交代 ${s.turn} 回　 終末技 ${s.terminalCount} 回　 トリプル ${s.tripleCount} 回　 獲得 ${Math.round(s.pointsGained)} PT</p>
     <nav>${small('title','back','タイトル')}${small(test?'train':'quests','quest',test?'訓練設定':'クエスト選択')}${primary('retry','再挑戦')}</nav>
   </div>`
 }

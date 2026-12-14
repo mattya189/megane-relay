@@ -57,8 +57,9 @@ export class Damage {
     s.linkWindow=0
     const success=++s.link===3
     g.fx({kind:'link',radius:1,x:v.x,z:v.z,color:success?0xffde39:0x91faff,life:success?1.35:.73,text:success?'TRIPLE RELAY':('RELAY × '+s.link)})
-    g.sound(success?'crystal-burst':'tachi-parry')
+    g.sound('relay-'+s.link)
     if(success){
+     s.tripleCount++
      s.link=0
      for(const [i,c] of [0x45edff,0xff415d,0xffe646].entries()){
       g.fx({kind:'slash',x:v.x,z:v.z,y:1+i*.45,yaw:i*2.1,radius:3.7,life:.48,color:c})

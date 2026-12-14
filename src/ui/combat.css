@@ -39,6 +39,9 @@
 .link .lit:nth-child(2){background:var(--cost)}
 .link .lit:nth-child(3){background:var(--free)}
 .link.active i{border-color:var(--lemon)}
+.link.complete i{border-color:white;box-shadow:0 0 1.4rem var(--lemon)}
+.link.complete span{color:var(--lemon)}
+.link span{white-space:nowrap}
 .link span{font-size:clamp(10px,2.35rem,20px)}
 .link.active span{color:var(--lemon)}
 .terminal-bar:not(:empty){display:inline-block;background:#271743d9;border-left:.7rem solid var(--free);font-size:var(--point);padding:.65rem 2rem;margin-top:.4rem}

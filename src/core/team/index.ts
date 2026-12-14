@@ -18,6 +18,6 @@ export function initialState(o:Options):State{
   p:{x:0,z:o.tutorial?1.25:7.5,yaw:Math.PI,pose:'idle',move:'',phase:0,id:o.team[0],hp:130,stamina:100,potions:5,invincible:0,charge:0,cd:{},status:'',canSwitch:true},
   b:{id:m.id,x:0,z:-2,yaw:0,pose:'Idle',move:'',phase:0,hp:m.hp,maxHp:m.hp,parts:[{x:0,z:-2,r:m.radius}],stun:0,black:false,shield:0,warning:'',hit:0,attack:'',stage:'idle',timer:0,duration:1,dead:false},
   points:clamp(Math.round(options.points??1000),0,1000),pending:false,switchCd:0,terminals:[],effects:[],log:[],totals:Object.fromEntries(o.team.map(id=>[id,0])),
-  contract:0,contractWarning:false,mark:0,analysis:0,chain:0,stacks:0,outcome:'',tutorial:o.tutorial?1:0,field:f,lock:true,yaw:Math.PI,pointsGained:0,pointsSpent:0,terminalCount:0,link:0,linkWindow:0,flashUntil:0,flashCount:0,
+  contract:0,contractWarning:false,mark:0,analysis:0,chain:0,stacks:0,outcome:'',tutorial:o.tutorial?1:0,field:f,lock:true,yaw:Math.PI,pointsGained:0,pointsSpent:0,terminalCount:0,tripleCount:0,link:0,linkWindow:0,flashUntil:0,flashCount:0,
  }
 }

@@ -39,6 +39,33 @@ export class RelayAudio {
   if(id==='heal')id='crystal'
   if(c.currentTime-(this.recent.get(id)??-2)<.09)return
   this.recent.set(id,c.currentTime)
+  // The same three notes follow every team. The final hit resolves an octave
+  // above the first, with a short low impact. No wait on a network fetch.
+  if(/^relay-[123]$/.test(id)){
+   const level=Number(id.at(-1))
+   const tone=(hz:number,end:number,delay:number,decay:number,gain:number)=>{
+    const t=c.currentTime+delay, osc=c.createOscillator(),env=c.createGain()
+    osc.type='triangle'
+    osc.frequency.setValueAtTime(hz,t)
+    osc.frequency.exponentialRampToValueAtTime(end,t+.065)
+    env.gain.setValueAtTime(.0001,t)
+    env.gain.exponentialRampToValueAtTime(gain,t+.007)
+    env.gain.exponentialRampToValueAtTime(.0001,t+decay)
+    osc.connect(env);env.connect(output)
+    osc.onended=()=>{osc.disconnect();env.disconnect()}
+    osc.start(t);osc.stop(t+decay+.01)
+   }
+   const pitch=[0,523.25,783.99,1046.50][level]
+   tone(pitch*1.018,pitch,0,level===3?.58:.39,.45)
+   tone(pitch*2,pitch*2,.014,.2,.13)
+   if(level===3){
+    tone(185,49,0,.32,.8)
+    tone(783.99,783.99,.05,.4,.21)
+    tone(1567.98,1567.98,.106,.46,.22)
+    this.play('crystal-burst')
+   }
+   return
+  }
   const file=url('audio/'+id+'.wav')
   if(!this.buffers.has(id))this.buffers.set(id,fetch(file).then(r=>r.arrayBuffer()).then(d=>c.decodeAudioData(d)))
   void this.buffers.get(id)!.then(buffer=>{

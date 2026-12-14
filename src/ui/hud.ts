@@ -133,13 +133,15 @@ export class Hud {
     ui.hp.classList.toggle('danger',p.hp<35)
     showMeter(ui.pts,s.points,1000,Math.floor(s.points)+' / 1000')
     showMeter(ui.st,p.stamina,100)
-    if (this.cache.link!==s.link) {
-      this.cache.link=s.link
-      Array.from(ui.link.querySelectorAll('i')).forEach((el,i)=>el.classList.toggle('lit',i<s.link))
+    const lit=s.effects.some(e=>e.kind==='link'&&e.text==='TRIPLE RELAY')?3:s.link
+    if (this.cache.link!==lit) {
+      this.cache.link=lit
+      Array.from(ui.link.querySelectorAll('i')).forEach((el,i)=>el.classList.toggle('lit',i<lit))
+      ui.link.classList.toggle('complete',lit===3)
     }
     ui.link.classList.toggle('active',s.linkWindow>0)
     const cd=s.switchCd>0?'交代 '+s.switchCd.toFixed(1)+'s':''
-    const combo=s.linkWindow>0?'LINK '+s.linkWindow.toFixed(1)+'s':''
+    const combo=s.linkWindow>0?'一撃で連携 '+s.linkWindow.toFixed(1)+'s':lit===3?'TRIPLE RELAY':s.link?'LINK '+s.link+' / 3':''
     setText(ui.link.lastElementChild as HTMLElement,[s.pending?'交代待機':cd,combo].filter(Boolean).join('　'))
     const term=s.terminals.map(t=>t.name+' '+(Math.max(0,t.duration-t.elapsed)).toFixed(1)+'s').join(' / ')
     if(this.lastTerm!==term) {ui['terminal-bar'].textContent=term; this.lastTerm=term}

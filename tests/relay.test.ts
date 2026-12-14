@@ -111,12 +111,15 @@ test('flash resistance, non-recursive chain detonations and marked analysis',()=
  assert.equal(r.s.stacks,0);assert.equal(r.s.totals.sniper,200)
 })
 test('three consecutive handoffs trigger one non-generating bonus, expired link resets',()=>{
- const b=practice(),s=b.s
+ const b=practice(),s=b.s,cues:string[]=[]
+ b.onSound=id=>{if(id.startsWith('relay-'))cues.push(id)}
  for(let i=0;i<3;i++){
   b.spend(1000,'test');b.step();b.hit(event(b));run(b,181)
   assert.equal(s.points,100)
  }
  assert.equal(s.log.filter(e=>e.name==='トリプルリレー').length,1)
+ assert.equal(s.tripleCount,1)
+ assert.deepEqual(cues,['relay-1','relay-2','relay-3'])
  b.spend(1000,'test');b.step();b.hit(event(b));run(b,182)
  assert.equal(s.link,1);b.spend(1000,'test');run(b,185);assert.equal(s.link,0)
 })
