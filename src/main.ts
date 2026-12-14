@@ -26,7 +26,7 @@ async function launch(o:Options){
   await prepareEncounter(o)
   const battle=new Battle(o)
   battle.onSound=id=>audio.play(id)
-  await Promise.all([view.battle(battle.s),audio.prepare(o.team)])
+  await Promise.all([view.battle(battle.s),audio.prepare(o.team),ui.prepareFaces(o.team)])
   if(token!==generation)return
   game=battle
   loading=false;last=performance.now();carry=endTime=0

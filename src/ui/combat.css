@@ -169,6 +169,7 @@
 }
 .swap-face[data-action=swap2]{right:calc(1.12*var(--b));bottom:calc(3.56*var(--b))}
 .swap-face span,.swap-face i{position:absolute;inset:0;border-radius:inherit;overflow:hidden}
+.swap-face span:not(:has(img)){display:grid;place-content:center;overflow-wrap:anywhere;font-size:.83em}
 .swap-face span img{object-fit:cover;object-position:center 20%;transform:scale(1.5);transform-origin:50% 24%}
 .swap-face i{display:grid;place-items:center;font:800 1.55em Barlow,sans-serif}
 .swap-face kbd{position:absolute;top:0;left:-.5em;z-index:1;background:#141925}

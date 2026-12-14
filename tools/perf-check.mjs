@@ -11,8 +11,9 @@ try {
  browser=await chromium.launch({executablePath,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
  const page=await browser.newPage({viewport:{width:812,height:375},isMobile:true,hasTouch:true})
  page.setDefaultTimeout(90000)
- const errors=[],requests=[]
+ const errors=[],requests=[],faces=[]
  page.on('request',r=>{if(/\.glb(\?|$)/.test(r.url()))requests.push(r.url())})
+ page.on('request',r=>{if(r.url().includes('/thumbs/'))faces.push(r.url())})
  page.on('pageerror',e=>errors.push(e.message))
  const cdp=await page.context().newCDPSession(page)
  await page.goto(server.resolvedUrls.local[0])
@@ -24,7 +25,13 @@ try {
    fixedEnemyHp:true,infiniteHp:true,enemyOff:true,seed:8})
  })
  await page.waitForFunction(()=>window.relayTest.game)
- const assetCount=requests.length
+ const assetCount=requests.length,portraitCount=faces.length
+ const ready=await page.evaluate(()=>{
+  const images=[...document.querySelectorAll('#hud .thumb')]
+  window.battleImages=images
+  return images.length===3&&images.every(i=>i.complete&&i.naturalWidth>0)
+ })
+ assert.ok(ready,'All portraits must be ready before play')
  // Force a downscale and an upscale while the game is paused, then read pixels
  // synchronously in the same frame. A resize after rendering erases the scene.
  const changes=await page.evaluate(()=>{
@@ -93,7 +100,9 @@ try {
  const before=await measure()
  assert.equal(await swaps(60),60)
  const after=await measure()
- console.log({before,after,requestsAfterReady:requests.length-assetCount})
+ console.log({before,after,requestsAfterReady:requests.length-assetCount,portraitReloads:faces.length-portraitCount})
+ assert.equal(faces.length,portraitCount)
+ assert.ok(await page.evaluate(()=>window.battleImages.every(i=>i.isConnected&&i.naturalWidth>0)))
  assert.equal(requests.length,assetCount)
  assert.equal(after.actors,before.actors)
  assert.ok(after.heapMiB<before.heapMiB+5)

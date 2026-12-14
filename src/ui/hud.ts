@@ -64,6 +64,7 @@ export class Hud {
   private lastHero=''
   private tutorialStep=-1
   private faces:HTMLElement[]=[]
+  private portraits=new Map<string,HTMLImageElement>()
   private lastUpdate=-1
   private lastDebug=-1
   private cache:Partial<State>={}
@@ -91,6 +92,21 @@ export class Hud {
     })
     this.faces=Array.from(root.querySelectorAll('.swap-face'))
     this.input=new Controls(root,pause)
+  }
+
+  async prepareFaces(team:string[]) {
+    // Reparent these same three decoded images on swap, even with HTTP cache disabled.
+    const portraits=new Map<string,HTMLImageElement>()
+    this.portraits=portraits
+    await Promise.all(team.map(async id=>{
+      const holder=document.createElement('div')
+      holder.innerHTML=thumb(characters[id])
+      const image=holder.firstElementChild as HTMLImageElement
+      try{
+        await image.decode()
+        if(image.naturalWidth>0)portraits.set(id,image)
+      }catch{ /* Keep the character name usable if an image cannot be decoded. */ }
+    }))
   }
 
   start(options:Options,sensitivity:number) {
@@ -132,10 +148,14 @@ export class Hud {
     if (heroChange || this.cache.index!==s.index) {
       this.cache.index=s.index
       const c=characters[p.id]
-      ui.cycle.innerHTML=`<span>${thumb(c)}<i class="en">${letters[s.index]}</i><b>${c.name}</b></span>`
+      ui.cycle.innerHTML=`<span><i class="en">${letters[s.index]}</i><b>${c.name}</b></span>`
+      const current=this.portraits.get(p.id)
+      if(current)ui.cycle.firstElementChild!.prepend(current)
       standby(s).forEach((slot,n)=>{
         const button=this.faces[n],hero=characters[s.team[slot]]
-        button.querySelector('span')!.innerHTML=thumb(hero)
+        const slotFace=button.querySelector('span')!,image=this.portraits.get(hero.id)
+        if(image)slotFace.replaceChildren(image)
+        else slotFace.textContent=hero.name
         button.setAttribute('aria-label',hero.name+'へ交代')
         button.dataset.hero=hero.id
       })

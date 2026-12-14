@@ -287,6 +287,7 @@ export class RelayUI {
     }
   }
 
+  prepareFaces(team:string[]){return this.hud.prepareFaces(team)}
   ready() {
     if(this.screen!=='load'||!this.options)return
     this.screen='battle';this.menu.hidden=true
