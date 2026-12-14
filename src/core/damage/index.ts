@@ -30,7 +30,7 @@ export class Damage {
   if(this.seen.size>2048)this.seen.delete(this.seen.values().next().value!)
   const owner=h.owner,origin=h.from??s.p
   const shield=b.shield>0&&Math.abs(wrap(yawTo(b,origin)-b.yaw))<=Math.PI/3
-  const dealt=Math.min(b.hp,Math.round(h.damage*factor(s,h)*(shield?.6:1)))
+  const dealt=Math.min(b.hp,h.name==='見極めショット'?600:Infinity,Math.round(h.damage*factor(s,h)*(shield?.6:1)))
   if(dealt<=0)return 0
   if(!s.options.fixedEnemyHp)b.hp-=dealt
   b.hit=.16

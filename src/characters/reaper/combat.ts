@@ -30,6 +30,7 @@ function cut(c:PlayerController,key:Key,strike:ReaperStrike,i=3){
   })
 }
 export default {
+  hold:{attack:.30},
   status:c=>c.vars.blood>c.now?'血装 '+(c.vars.blood-c.now).toFixed(1)+'s':'',
   view(c,key,v){
     const normal=c.last.startsWith('normal')
@@ -64,7 +65,10 @@ export default {
       if(c.meter>0)cut(c,key,third?branches.underworld:deathline)
     }else if(key==='sub'){
       if(c.p.hp<=130*cfg.bloodHP||c.vars.blood>c.now)return
-      if(!c.s.options.infiniteHp)c.p.hp-=130*cfg.bloodHP
+      if(!c.s.options.infiniteHp){
+        c.p.hp-=130*cfg.bloodHP
+        c.s.log.push({kind:'hurt',time:c.now,owner:c.p.id,name:'血装',value:-130*cfg.bloodHP})
+      }
       c.g.gain(cfg.bloodGain,'血装');c.vars.blood=c.now+bloodDuration
       c.lock(key);c.fx('ring',c.p,0xff244b,1.5,.34);c.g.sound('sword-charge')
       if(normal)cut(c,key,branches.bloodArc)

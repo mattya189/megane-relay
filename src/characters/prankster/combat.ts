@@ -1,6 +1,6 @@
 import type { Kit,PlayerController,Key } from '../../core/player'
 import { distance,forward,wrap,yawTo } from '../../core/math'
-import { pointRules } from '../policies'
+import { pointRules,firecrackerCost } from '../policies'
 import { soloFirecrackerBonus } from '../solo-shot-risk'
 import {
   firecrackerDamage,firecrackerDash,heavyPellet,linkedHeavyPellet,quickHeavyPellet,
@@ -25,6 +25,8 @@ function shot(c:PlayerController,key:Key,stage=0,linked=false){
   const angles=scatter?m.angles:[0]
   const name=scatter?m.label:charged?'デカ玉撃ち':'パチンコ'
   const range=scatter?m.range:charged?10.5:7.2
+  const cost=firecrackerCost(c.meter,c.data.skills[key].cost??0,armed)
+  if(cost)c.g.spend(cost,name)
   const src=c.source(key,name,(c.data.skills[key].gain??1)*mult*config.charge[stage],true)
   let exploded=false
   c.aim()
@@ -66,6 +68,7 @@ export default {
   status:c=>c.vars.armed>c.now?'爆竹 ×1.5  '+(c.vars.armed-c.now).toFixed(1)+'s':'',
   view(c,key,v){
     if(key==='third')v.name=shotMoves[route(c)].label
+    if(key!=='sub'&&v.cost&&c.vars.armed>c.now&&c.meter>=v.cost)v.amount=String(firecrackerCost(c.meter,v.cost,true))
     if(key==='sub'){
       v.disabled ||= c.vars.armed>c.now
       if(c.last==='shot')v.name='横付け'
@@ -81,11 +84,24 @@ export default {
       const m=linked?sidePlant:firecrackerDash
       const angle=c.heading()
       c.aim()
-      let placed=false
+      // Extra charges only expedite the handoff. Each plant still applies a
+      // single damage bonus and a single multiplier to the next shot.
+      let placed=false,paid=cost,pulse:number=config.hold
+      let holding=c.held.includes(key)
       c.start({name:linked?'横付け':'爆竹つけ',pose:'skill',clip:linked?'sidePlant':undefined,duration:m.duration,
         windup:m.windup,active:m.activeUntil-m.windup,dodge:m.dodgeAfter,link:.36,
         onStep(t,prev){
           c.travel(t,prev,.394*c.roll*m.distanceRatio,0,m.moveDuration,angle)
+          holding=holding&&c.held.includes(key)
+          if(c.frame&&holding&&t+1e-8>=pulse&&c.meter>0&&!c.s.options.fixedPoints){
+            const n=Math.min(cost,c.meter)
+            paid+=c.g.spend(n,'爆竹つけ',paid+n)
+            c.fx('ring',c.p,0xff9237,1.1,.18)
+            pulse+=config.interval
+            if(c.meter>0)c.frame.duration=pulse+.04
+            else c.frame.duration=Math.max(m.duration,t)
+          }
+          if(c.frame&&!holding&&c.frame.duration>m.duration)c.frame.duration=Math.max(m.duration,t)
           if(placed||t<m.windup||prev>m.activeUntil||!c.contact(m.reach))return
           const rear=Math.abs(wrap(yawTo(c.b,c.p)-c.b.yaw))>Math.PI*.66
           const perfect=c.vars.perfect>c.now
@@ -95,7 +111,7 @@ export default {
           c.vars.armed=c.now+(rear||perfect?9.25:8)
           if(c.frame)c.frame.next='plant'
           c.fx('burst',c.target(c.p),0xff6744,1,.22);c.g.sound('guard-raise')
-        }})
+        },end:()=>{if(c.s.pending)c.vars.armed=0}})
     }else if(key==='third'){
       if(!c.stamina(8))return
       c.lock(key);shot(c,key)

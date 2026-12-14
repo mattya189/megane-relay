@@ -1,6 +1,8 @@
 // Regenerate the static roster from the same rigs as combat, without loading
 // a roster of animated models on the phone. Run from project root.
-// CHROMIUM_PATH=/path/to/chromium node tools/thumbs-heroes.mjs [id ...]
+// CHROMIUM_PATH=/path/to/chromium node tools/thumbs-heroes.mjs [--check] [id ...]
+// Pass --check to exercise standard and alternate poses without writing files.
+import {existsSync,readdirSync} from 'node:fs'
 import {mkdtemp, mkdir, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
@@ -16,9 +18,12 @@ const portrait={
   sniper:     {size:1.39,yaw:-.62,roll:.10,lift:.22,pose:'charge',clip:'focus',pt:1.1,charge:.90},
   tama:       {size:2.13,yaw:.25,roll:-.14,lift:.05,pose:'idle'},
   mimic:      {size:1.94,yaw:-.16,roll:-.05,lift:.19,pose:'idle'},
-  tachi:      {size:1.03,yaw:.31,roll:-.079,lift:.174,pose:'swing',clip:'Moon',pt:.26},
+  tachi:      {size:1.07,yaw:-.29,roll:-.079,lift:.174,pose:'swing',clip:'Moon',pt:.26},
 }
-async function render({createHero,THREE},id,opt){
+async function render({createHero,THREE},id,shots,check){
+  const {default:entry}=await import('/src/characters/'+id+'/index.ts')
+  if(entry.dev||entry.hidden)return null
+  const opt=entry.thumbnailShot??shots[id]??shots[entry.base]??{pose:'idle'}
   const {Scene,HemisphereLight,DirectionalLight,WebGLRenderer,OrthographicCamera,Vector3}=THREE
   const renderer=new WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})
   renderer.setSize(1024,1024)
@@ -31,7 +36,7 @@ async function render({createHero,THREE},id,opt){
   const crown=new DirectionalLight(0xffab77,3.1)
   crown.position.set(-3,2,-4)
   scene.add(hemi,key,rim,crown)
-  const unit=await createHero(id)
+  const unit=await createHero(id,'standard',entry.base)
   scene.add(unit.root)
   unit.root.rotation.y=opt.yaw??0
   for(let i=0;i<15;i++)unit.pose(1/60,{x:0,z:0,yaw:0,phase:0,move:'',...opt},opt.charge??0)
@@ -50,6 +55,26 @@ async function render({createHero,THREE},id,opt){
   ctx.imageSmoothingQuality='high'
   ctx.drawImage(renderer.domElement,0,0,512,512)
   const data=url.toDataURL('image/webp',.94)
+  if(check){
+    // Catch broken imported joints, NaNs and invisible/empty meshes before saving.
+    const pixels=ctx.getImageData(0,0,512,512).data
+    let coverage=0
+    for(let j=3;j<pixels.length;j+=4)if(pixels[j]>16)coverage++
+    if(coverage<2000)throw new Error('Empty portrait: '+id)
+    for(const actor of [unit,await createHero(id,'alt',entry.base)]){
+      for(const pose of ['idle','run','dodge','guard','hit','drink','charge','swing','terminal','victory','defeat']){
+        for(let k=0;k<=12;k++){
+          const phase=k/12
+          actor.pose(1/30,{pose,phase,x:0,z:0,yaw:0,move:''},phase)
+          actor.root.updateMatrixWorld(true)
+          actor.root.traverse(o=>{
+            if(!o.matrixWorld.elements.every(Number.isFinite))throw new Error(id+': '+pose+' '+o.name)
+          })
+        }
+      }
+      if(actor!==unit)actor.dispose()
+    }
+  }
   unit.dispose()
   renderer.dispose()
   renderer.forceContextLoss()
@@ -75,19 +100,26 @@ try {
     args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']})
   const page=await browser.newPage()
   await page.route('**/__portrait',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><title>Portraits</title>'}))
-  page.on('console',msg=>{if(msg.type()==='error')console.error(msg.text())})
+  const errors=[]
+  page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text())})
+  page.on('pageerror',e=>errors.push(String(e)))
   await page.goto('http://127.0.0.1:'+server.httpServer.address().port+'/__portrait')
   await page.evaluate(async()=>{window.__rig=await import('/src/__relay-portrait.ts')})
   const files={}
-  for(const id of process.argv.length>2?process.argv.slice(2):Object.keys(portrait)){
+  const check=process.argv.includes('--check')
+  const picked=process.argv.slice(2).filter(x=>x!=='--check')
+  const ids=picked.length?picked:readdirSync('src/characters').filter(k=>existsSync('src/characters/'+k+'/index.ts'))
+  for(const id of ids){
     if(!/^[a-z0-9_-]+$/.test(id))throw new Error('Invalid character id')
-    const url=await page.evaluate(`(${render})(window.__rig, '${id}', ${JSON.stringify(portrait[id]??{pose:'idle'})})`)
+    const url=await page.evaluate(`(${render})(window.__rig, '${id}', ${JSON.stringify(portrait)}, ${check})`)
+    if(!url)continue
     if(!url.startsWith('data:image/webp;base64,'))throw new Error('WebP encoding unavailable')
     files[id]=Buffer.from(url.split(',')[1],'base64')
   }
+  if(errors.length)throw new Error(errors.join('\n'))
   await mkdir('public/thumbs',{recursive:true})
   for(const [id,bytes] of Object.entries(files)){
-    await writeFile('public/thumbs/'+id+'.webp',bytes)
+    if(!check)await writeFile('public/thumbs/'+id+'.webp',bytes)
     console.log(id,bytes.length)
   }
 } finally {

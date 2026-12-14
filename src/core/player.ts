@@ -1,5 +1,6 @@
 import type { Action, Circle, Game, Hit, Hurt, Input, Skill, State, Vec } from '../types'
 import { characters, playerKits } from '../registry'
+import { record } from './points'
 import { bound, distance, forward, wrap, yawTo } from './math'
 import { clamp, type WeaponStrike } from '../characters/weapon'
 
@@ -16,6 +17,7 @@ export type Kit = {
   roll?:number
   vulnerability?:number
   repeat?:Key[]
+  hold?:Partial<Record<Action,number>>
 }
 type Frame = {
   name:string; duration:number; pose?:string; clip?:string; combo?:number
@@ -59,7 +61,6 @@ export class PlayerController {
   private pressed:Action[]=[]
   inputPressed(k:Action){return this.pressed.includes(k)}
   input:Vec={x:0,z:0}
-  power=0
   get s(){return this.g.s}
   get p(){return this.s.p}
   get now(){return this.s.time}
@@ -84,7 +85,7 @@ export class PlayerController {
     const p=this.p
     if(!this.slots.has(p.id))this.slots.set(p.id,{ready:{},vars:{}})
     this.frame=undefined
-    this.age=this.power=0
+    this.age=0
     this.lastTurn=this.s.turn
     this.previous=''
     this.linkUntil=this.comboUntil=this.precise=-1
@@ -199,7 +200,8 @@ export class PlayerController {
         }
         return false
       }
-      this.fx('orb',at,color,radius,dt*1.15)
+      if(homing)this.fx('summon',at,color,radius,dt,undefined,yaw)
+      else this.fx('orb',at,color,radius,dt*1.15)
       return age<4.5
     })
   }
@@ -297,14 +299,20 @@ export class PlayerController {
     for(const k of this.holds.keys())if(!this.held.includes(k))this.holds.delete(k)
     for(const k of this.held)if(!this.holds.has(k))this.holds.set(k,this.now)
     for(const k of this.queue.keys())if(this.queue.get(k)!+eps<this.now)this.queue.delete(k)
-    for(const k of input.pressed)this.queue.set(k,this.now+(k==='attack'&&this.id==='reaper'&&this.held.includes(k)?.34:.2))
+    // A hold gesture resolves on release or at its threshold. The ordinary
+    // 200 ms buffer starts after that choice, never before the hold is complete.
+    for(const k of input.pressed)this.queue.set(k,this.now+.2)
+    for(const k of this.held){
+      const threshold=this.kit.hold?.[k]
+      if(threshold&&this.queue.has(k)&&this.heldTime(k)<=threshold+eps)this.queue.set(k,this.now+.2)
+    }
+    if(this.s.pending&&this.s.switchCd<=eps)return
     if(this.queue.has('dodge')&&(!this.frame||this.age+eps>=(this.frame.dodge??Infinity))&&
       !(this.s.pending&&this.frame)&&!this.vars.fieldFollow&&this.stamina(20)){
       this.queue.clear()
       this.dodge()
       return
     }
-    if(this.s.pending&&this.s.switchCd<=eps)return
     if(!this.frame&&this.queue.has('potion')&&this.p.hp<130&&this.p.potions>0&&!this.vars.fieldFollow){
       this.queue.clear();this.recover();return
     }
@@ -397,12 +405,12 @@ export class PlayerController {
     const amount=precise?Math.max(1,Math.floor(chip*.5)):guarded?chip:Math.round(h.damage*(this.kit.vulnerability??1))
     const damage=this.s.options.infiniteHp?0:Math.min(p.hp,amount)
     p.hp-=damage
-    this.s.log.push({time:this.now,name:h.name,owner:p.id,kind:'hurt',value:damage})
+    record(this.s,'hurt',h.name,-damage)
     const color=guarded?0x99ecff:0xff6655
     this.g.fx({x:p.x,z:p.z,kind:'burst',life:.26,color,radius:1,text:damage?'-'+damage:''})
     this.g.sound(precise?'just-guard':guarded?'guard-hit':'hit-player')
     p.invincible=guarded?.28:h.grab?1.27:.56
-    // A committed zero-cost crossing is armored through its final attack beat.
+    // A committed zero-point crossing is armored through its final attack beat.
     if((!guarded||!p.stamina)&&!(this.s.pending&&this.frame)&&this.frame?.interruptible!==false){
       this.queue.clear()
       const angle=yawTo(h.origin,p)

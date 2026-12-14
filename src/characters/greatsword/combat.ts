@@ -25,7 +25,7 @@ export default {
   },
   view(c,key,v){
     if(key==='main'){
-      v.amount=c.meter<100?'全て':'100+'
+      v.amount=c.meter<cfg.tap?'全て':cfg.tap+'+'
       v.disabled=c.meter<1
     }
     const route=routes[c.last as keyof typeof routes]?.[{attack:'attack',main:'charge',sub:'skill',third:'mark'}[key] as 'attack'|'charge'|'skill'|'mark']

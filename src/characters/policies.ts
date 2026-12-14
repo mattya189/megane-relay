@@ -4,7 +4,7 @@ import { sniper } from './sniper/moves'
 export const pointRules = {
   greatsword:{ tap:100, partial:150, full:300, rate:250, powerDenominator:500 },
   reaper:{ mark:100, markTime:8, bloodHP:.1, bloodGain:150 },
-  prankster:{ plant:100, boost:1.5, charge:[1,1.35,1.8] },
+  prankster:{ plant:100, hold:.4, interval:.2, boost:1.5, charge:[1,1.35,1.8] },
   sniper:{ max:500, retreat:250 },
   tama:{ fixed:200 },
   mimic:{ cast:100, guard:60 },
@@ -27,3 +27,10 @@ export function swordCostAt(time:number, partialTime:number, fullTime:number, re
   return released?cfg.tap:0
 }
 export const sniperCostAt=(seconds:number)=>Math.round(Math.min(seconds/sniper.fullTime,1)*pointRules.sniper.max)
+
+// The base cost must be available. If only the multiplier would exceed the
+// reserve, the boosted shot stays at full strength and empties the remainder.
+export function firecrackerCost(points:number,base:number,armed:boolean){
+  if(base<=0||points<base)return 0
+  return Math.min(points,Math.round(base*(armed?pointRules.prankster.boost:1)))
+}

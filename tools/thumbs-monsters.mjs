@@ -1,6 +1,6 @@
 // node tools/thumbs-monsters.mjs [monster-id ...]
 // Set CHROMIUM_PATH to a local Chromium binary if Playwright has no browser.
-import {existsSync, mkdirSync, readdirSync, writeFileSync} from 'node:fs'
+import {existsSync, mkdtempSync, rmSync, mkdirSync, readdirSync, writeFileSync} from 'node:fs'
 import {createServer} from 'vite'
 import {chromium} from 'playwright-core'
 import {tmpdir} from 'node:os'
@@ -17,10 +17,11 @@ const shots = {
   bridamander: {camera:[4.3,3.43,7.1], target:[0,2.04,2.68], fov:41, roll:.18,
     pose:{pose:'Roar',phase:.48}}
 }
+const cacheDir = mkdtempSync(join(tmpdir(),'relay-monster-thumbs-'))
 const server = await createServer({
-  configFile:false, cacheDir:join(tmpdir(),'relay-monster-thumbs-'+process.pid),
-  server:{host:'127.0.0.1', port:0, hmr:false},
-  optimizeDeps:{include:['three','three/addons/loaders/GLTFLoader.js','three/addons/utils/BufferGeometryUtils.js','three/addons/utils/SkeletonUtils.js']},
+  configFile:false, cacheDir,
+  server:{host:'127.0.0.1', port:0, hmr:false, watch:null},
+  optimizeDeps:{include:['three','three/addons/libs/meshopt_decoder.module.js','three/addons/loaders/GLTFLoader.js','three/addons/utils/BufferGeometryUtils.js','three/addons/utils/SkeletonUtils.js']},
   plugins:[{
     name:'relay-monster-thumbs',
     configureServer(s) {
@@ -34,6 +35,7 @@ const server = await createServer({
     load(path) { if (path.endsWith('/__shots.js')) return `
       import * as T from 'three'
       import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+      import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
       import {createBoss} from '/src/visual/boss.ts'
       const renderer = new T.WebGLRenderer({antialias:true, alpha:true, preserveDrawingBuffer:true})
       renderer.setSize(1536,1536)
@@ -42,7 +44,7 @@ const server = await createServer({
       const painter = canvas.getContext('2d')
       painter.imageSmoothingEnabled = true
       painter.imageSmoothingQuality = 'high'
-      const loader = new GLTFLoader()
+      const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
       window.draw = async (id, presets) => {
         const {default:data} = await import(/* @vite-ignore */ '/src/monsters/' + id + '/index.ts')
         if(data.dev && !presets.force) return null
@@ -116,4 +118,5 @@ try {
 } finally {
   await browser?.close()
   await server.close()
+  rmSync(cacheDir,{recursive:true, force:true})
 }
