@@ -129,7 +129,15 @@ for (const t of Object.values(terminals)) {
   check(positive(t.duration) && color(t.color) && typeof t.update === 'function' && populated(t.desc),
     'terminals/' + t.id + ' invalid duration, color, update or description')
 }
+// Assets requested by the runtime outside the main character, field and boss slots.
+if (characters.mimic) {
+  const { meganeColors } = await import('../src/characters/mimic/moves.ts')
+  for (const color of meganeColors) model('models/characters/summons/meganesama-' + color + '.glb', 'mimic summons')
+}
 asset('textures/face.jpeg', 'shared face texture')
+asset('audio/shadow-protocol.mp3', 'battle music')
+for (const path of ['fonts/OFL.txt','licenses/credits.html','licenses/three.txt','licenses/meshoptimizer.txt',
+  'licenses/vite.txt','licenses/ancient-temple.txt']) asset(path, 'credits')
 if (errors.length) {
   console.error(errors.join('\n'))
   process.exitCode = 1

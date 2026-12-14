@@ -5,10 +5,12 @@ import {
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js'
 import type {Boss} from '../types'
+import {drawLod} from './boss-lod'
 
 export interface BossRig {
   /** Override built-in clip playback for procedural or mixed motions. */
   replaceClips?: boolean
+  detailIndices?: string
   deathClip?: {name:string; seconds:number}
   extraMaterials?: MeshStandardMaterial[]
   beforePose?(dt: number, b: Boss): void
@@ -45,6 +47,7 @@ export async function createBoss(id: string, gltf: GLTF) {
   })
   const extension = extensions['../monsters/' + id + '/rig.ts']
   const rig = extension ? await (await extension()).createRig(root, {...gltf, scene, scenes:[scene]}, id) : undefined
+  const detail = drawLod(scene,rig?.detailIndices)
   const mixer = new AnimationMixer(scene)
   const actions = new Map<string, AnimationAction>()
   if (!rig?.replaceClips) {
@@ -105,10 +108,11 @@ export async function createBoss(id: string, gltf: GLTF) {
     root.removeFromParent()
     mixer.stopAllAction()
     mixer.uncacheRoot(scene)
+    detail.dispose()
     rig?.dispose()
     skeletons.forEach(s => s.dispose())
     materials.forEach(m => m.mat.dispose())
     root.clear()
   }
-  return {root, pose, dispose}
+  return {root, pose, lod:detail.use, dispose}
 }

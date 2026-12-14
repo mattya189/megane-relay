@@ -1,3 +1,4 @@
+import {url} from '../files'
 import { characters,monsters,fields,terminals } from '../registry'
 import type { Character,Meta,Monster,Quest, Skill } from '../types'
 import { icon, type Icon } from './art'
@@ -14,7 +15,7 @@ export function time(s:number) {
 export function fullTime(s:number) { return time(s)+'.'+String(Math.floor(s*100)%100).padStart(2,'0') }
 export function label(s:string) { return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!)) }
 export function thumb(item:Meta & {base?:string}) {
-  return `<img class="thumb" src="${import.meta.env.BASE_URL}${item.thumb??'thumbs/'+(item.base||item.id)+'.webp'}" alt="" draggable="false" decoding="async">`
+  return `<img class="thumb" src="${url(item.thumb??'thumbs/'+(item.base||item.id)+'.webp')}" alt="" draggable="false" decoding="async">`
 }
 export function command(cmd:string,content:string,cls='',id='',title='',attrs='') {
   return `<button type="button" class="${cls}" data-cmd="${cmd}" data-id="${id}" ${title?'aria-label="'+label(title)+'" title="'+label(title)+'"':''} ${attrs}>${content}</button>`

@@ -3,7 +3,7 @@ import {
  Scene,SRGBColorSpace,Vector3,WebGLRenderer, CircleGeometry, MeshBasicMaterial, MeshStandardMaterial
 } from 'three'
 import {characters,monsters} from '../registry'
-import type {Actor,Boss,State,Metrics,Options,Input} from '../types'
+import type {Actor,Boss,State,Metrics,Input} from '../types'
 import {initialState,defaults} from '../core/team'
 import {clamp,distance,wrap,yawTo} from '../core/math'
 import {createHero,type Hero} from './hero'
@@ -75,7 +75,7 @@ export class View{
  private quality:Quality='auto'
  private ratio=1
  private yaw=Math.PI
- private pitch=.38
+ private extra=new Map<string,Hero>()
  private orbit=0
  private shake=0
  private duration=0
@@ -105,6 +105,8 @@ export class View{
   this.generation++
   for(const hero of this.heroes.values())hero.dispose()
   this.heroes.clear()
+  for(const h of this.extra.values())h.dispose()
+  this.extra.clear()
   this.enemy?.dispose();this.enemy=undefined
   if(this.field){disposeTree(this.field);this.field=undefined}
   this.scene.clear();this.scene.fog=null
@@ -149,20 +151,27 @@ export class View{
   if(hero){this.heroes.set(id,hero);this.scene.add(hero.root)}
   trimAssets(new Set([monsters[monsterId]?.model,characters[id]?.model].filter((x):x is string=>!!x)))
  }
+ async prepareDrill(s:State,id:string){
+  if(!s.options.training||!s.team.includes(id)||this.extra.has(id))return
+  const gen=this.generation
+  const hero=await this.hero(id,s.options.skins?.[id])
+  if(this.generation!==gen||this.extra.has(id)){hero.dispose();return}
+  this.extra.set(id,hero);hero.root.visible=false;this.scene.add(hero.root)
+ }
  private previewFrame(dt:number){
   const {camera:cam,clock:t,enemy:rig,menuBoss:b}=this
   const hero=this.heroes.get(this.menuId)
   const aspect=cam.aspect
   cam.fov=38;cam.updateProjectionMatrix()
   const title=this.mode==='title'
-  this.poseCamera(title?-.217:.247,title?-.057:-.048)
+  this.poseCamera(title?-.212:.247,title?-.057:-.048)
   if(title){
-   cam.position.set(-.9+.125*Math.sin(t*.28),2.2,7.46)
+   cam.position.set(-.9+.125*Math.sin(t*.28),2.3,8.42+Math.max(0,1.8-aspect)*3.9)
    cam.lookAt(0,1.96,0)
    if(hero){
-    hero.root.position.set(-1.34*Math.min(1,aspect/1.8),-.03,3.6)
+    hero.root.position.set(-1.28*Math.min(1,aspect/1.8),.15,4.12)
     hero.root.rotation.y=.29+.09*Math.sin(t*.33)
-    hero.root.scale.setScalar(1.12)
+    hero.root.scale.setScalar(1.23)
    }
   }else if(hero){
    cam.position.set(1.2*Math.sin(t*.33),1.38,4.54)
@@ -173,7 +182,7 @@ export class View{
    b.phase=(t%4)/4
    if(kind==='boarscissor'){
     b.stage='windup';b.attack='snap';b.timer=.79+.07*Math.sin(t*1.5);b.duration=1;b.pose='ClawSnap';b.phase=b.timer
-    if(title){rig.root.position.set(1.3,.12,-.35);rig.root.rotation.y=-.31+.045*Math.sin(t*.6);rig.root.scale.setScalar(1.14)}
+    if(title){rig.root.position.set(1.02,.12,-.32);rig.root.rotation.y=-.31+.045*Math.sin(t*.6);rig.root.scale.setScalar(1.14)}
     else{cam.position.set(-2+Math.sin(t*.26)*2,2.6,12.9);cam.lookAt(-.68,1.94,0)}
    }else if(kind==='bridamander'){
     cam.position.set(4.25+Math.sin(t*.3)*2,3.5,10.6);cam.lookAt(0,1.9,2)
@@ -201,7 +210,7 @@ export class View{
   this.mode='battle'
   this.camera.clearViewOffset()
   this.draw(0,s)
-  trimAssets(new Set([f.model,monsters[o.monster].model,...o.team.map(id=>characters[id].model)].filter((x):x is string=>!!x)))
+  trimAssets(new Set([f.model,...this.fx.summonPaths,monsters[o.monster].model,...o.team.map(id=>characters[id].model)].filter((x):x is string=>!!x)))
  }
  input(input:Input):Input{
   if(input.look){this.orbit=1.45;this.yaw-=input.look*4/this.lastW}
@@ -251,7 +260,15 @@ export class View{
    hero.root.position.set(a.x,0,a.z);hero.root.rotation.y=a.yaw
    hero.pose(dt,a,a===p?p.charge:1)
   }
+  for(const [id,hero] of this.extra){
+   const t=id===p.id?s.terminals.find(t=>t.owner===id):undefined
+   hero.root.visible=!!t
+   if(t){
+    hero.root.position.set(t.x+.52,0,t.z);hero.root.rotation.y=t.yaw;hero.pose(dt,t,1)
+   }
+  }
   const rig=this.enemy!
+  void rig.lod(this.ratio<.89||this.quality==="low"||distance(p,b)>14)
   rig.root.position.set(b.x,0,b.z);rig.root.rotation.y=b.yaw;rig.pose(dt,b)
   this.fx.render(s,this.camera,this.ratio<.89)
  }

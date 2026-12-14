@@ -21,7 +21,8 @@
     "create:terminal": "node tools/create.mjs terminal",
     "create:field": "node tools/create.mjs field",
     "create:quest": "node tools/create.mjs quest",
-    "test:ui": "npm run generate && node tools/ui-check.mjs"
+    "test:ui": "npm run generate && node tools/ui-check.mjs",
+    "portable": "npm run generate && node tools/portable.mjs"
   },
   "dependencies": {
     "three": "0.180.0"
@@ -29,6 +30,7 @@
   "devDependencies": {
     "@types/node": "^24.0.0",
     "@types/three": "0.180.0",
+    "meshoptimizer": "0.25.0",
     "playwright-core": "^1.55.0",
     "tsx": "^4.20.6",
     "typescript": "5.9.3",

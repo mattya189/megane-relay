@@ -3,7 +3,8 @@ import {GLTFLoader,type GLTF} from 'three/examples/jsm/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import {clone} from 'three/examples/jsm/utils/SkeletonUtils.js'
 
-export const url=(path:string)=>import.meta.env.BASE_URL + path.replace(/^\//,'')
+import {url} from '../files'
+export {url}
 const images=new Map<string,Promise<Texture>>()
 const models=new Map<string,Promise<GLTF>>()
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)

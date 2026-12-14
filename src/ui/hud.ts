@@ -42,6 +42,7 @@ export class Hud {
   private skillButtons: {el:HTMLElement;icon:HTMLElement;name:HTMLElement;cost:HTMLElement}[]
   private lastHero=''
   private tutorialStep=-1
+  private waitingForCharge=false
   private lastUpdate=-1
   private lastDebug=-1
   private lastTerm=''
@@ -104,6 +105,9 @@ export class Hud {
       const allowed=(k:string)=>k==='attack' || (k==='main'&&this.tutorialStep===2)
       sample.pressed=sample.pressed.filter(allowed)
       sample.held=sample.held.filter(allowed)
+      // The lesson advances on impact, before the first slash can branch.
+      // A held K at this instant should reach the first legal charge window.
+      if (this.waitingForCharge && sample.held.includes('main') && !sample.pressed.includes('main')) sample.pressed.push('main')
     }
     return sample
   }
@@ -164,6 +168,7 @@ export class Hud {
       el.classList.toggle('lesson-guide',lessonKey===key)
       el.classList.toggle('charging',p.charge>0 && el.classList.contains('held'))
     }
+    this.waitingForCharge=s.tutorial===2 && p.pose!=='charge'
     if(s.tutorial!==this.tutorialStep) {
       this.tutorialStep=s.tutorial
       this.root.dataset.step=String(s.tutorial)

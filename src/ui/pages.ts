@@ -1,3 +1,4 @@
+import {url} from '../files'
 import type { Options, Character, Monster, Quest, State } from '../types'
 import type { Profile } from '../save'
 import { characters,monsters,quests,fields } from '../registry'
@@ -106,7 +107,7 @@ export function settingsPage(p:Profile) {
       ${[['WASD','移動'],['J','攻撃'],['K / E / R','固有技'],['Space','回避'],['L','ガード'],['H','回復薬'],['Q','照準'],['Esc','一時停止']].map(([k,txt])=>`<span><kbd>${k}</kbd>${txt}</span>`).join('')}
     </section>
   </div>
-  <footer><a href="${import.meta.env.BASE_URL}licenses/credits.html" target="_blank" rel="noopener">素材クレジット ↗</a>${primary('back','決定')}</footer>`
+  <footer><a href="${url('licenses/credits.html')}" target="_blank" rel="noopener">素材クレジット ↗</a>${primary('back','決定')}</footer>`
 }
 export function resultPage(s:State,isBest:boolean,stored:boolean) {
   const won=s.outcome==='win'

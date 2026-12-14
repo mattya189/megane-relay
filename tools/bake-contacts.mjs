@@ -8,6 +8,7 @@ import { loadGeometry } from './inspect-glb.mjs'
 const { values, positionals } = parseArgs({
   options:{
     fps:{type:'string',default:'30'},
+    steps:{type:'string'},
     front:{type:'string',default:'+Z'},
     scale:{type:'string',default:'1'},
     out:{type:'string'},
@@ -16,7 +17,7 @@ const { values, positionals } = parseArgs({
   },allowPositionals:true
 })
 if (values.help || !positionals.length) {
-  console.log('node tools/bake-contacts.mjs <file.glb> <node[:x,y,z]> ... [--front +Z] [--scale 1] [--fps 30] [--clip name] [--out tracks.json]')
+  console.log('node tools/bake-contacts.mjs <file.glb> <node[:x,y,z]> ... [--front +Z] [--scale 1] [--fps 30 | --steps count] [--clip name] [--out tracks.json]')
   process.exit(0)
 }
 const [file,...labels] = positionals
@@ -24,6 +25,9 @@ const fps=Number(values.fps), scale=Number(values.scale)
 if (!labels.length || !(fps > 0 && fps <= 240) || !(scale > 0 && Number.isFinite(scale))) {
   throw Error('Specify one or more nodes, a positive scale and a sample rate of up to 240 Hz')
 }
+const fixedSteps = values.steps == null ? undefined : Number(values.steps)
+if (fixedSteps !== undefined && (!Number.isSafeInteger(fixedSteps) || fixedSteps < 1))
+  throw Error('Steps must be a positive integer')
 const rot = { '+X':-Math.PI/2, '-X':Math.PI/2, '+Z':0, '-Z':Math.PI }[values.front]
 if (!Number.isFinite(rot)) throw Error('Expected --front +Z, -Z, +X or -X')
 if (values.out && !values.out.endsWith('.json')) throw Error('Output should be a JSON file')
@@ -57,7 +61,7 @@ for (const clip of animations) {
   action.clampWhenFinished = true
   action.play()
   action.paused = true
-  const steps = Math.max(1,Math.ceil(clip.duration*fps))
+  const steps = fixedSteps ?? Math.max(1,Math.ceil(clip.duration*fps))
   const frames = []
   for (let i=0; i<=steps; i++) {
     action.time = i*clip.duration/steps

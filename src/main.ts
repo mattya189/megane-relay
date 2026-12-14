@@ -1,3 +1,4 @@
+import {prepareEncounter} from './registry'
 import {Battle,STEP} from './core/battle'
 import {View} from './visual/view'
 import {RelayAudio} from './visual/audio'
@@ -22,6 +23,7 @@ async function launch(o:Options){
  loading=true;paused=false
  audio.start()
  try{
+  await prepareEncounter(o)
   const battle=new Battle(o)
   battle.onSound=id=>audio.play(id)
   await view.battle(battle.s)
@@ -39,7 +41,12 @@ const ui=new RelayUI(root,{
  preview:(mode,id,skin)=>{void view.preview(mode,id,skin).catch(error)},
  pause:f=>{paused=f;audio.pause(f);last=performance.now()},
  settings:({volume,quality})=>{audio.set(volume);view.qualityMode(quality)},
- drill:(what,id)=>game?.drill(what,id),
+ drill:(what,id)=>{
+  const b=game
+  if(!b)return
+  if(what==='attack')b.drill(what,id)
+  else void view.prepareDrill(b.s,id).then(()=>{if(game===b)b.drill(what,id)}).catch(error)
+ },
  skipTutorial:()=>{if(game)game.s.tutorial=0}
 })
 if(import.meta.env.DEV || import.meta.env.MODE==='test'){
