@@ -1,0 +1,36 @@
+{
+  "name": "megane-relay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "test": "tsx --test tests/*.test.ts",
+    "balance": "tsx tools/balance.ts",
+    "generate": "node tools/generate.mjs",
+    "predev": "npm run generate",
+    "pretypecheck": "npm run generate",
+    "pretest": "npm run generate",
+    "inspect:glb": "node tools/inspect-glb.mjs",
+    "validate:content": "npm run generate && node tools/validate-content.mjs",
+    "create:monster": "node tools/create.mjs monster",
+    "create:character": "node tools/create.mjs character",
+    "create:terminal": "node tools/create.mjs terminal",
+    "create:field": "node tools/create.mjs field",
+    "create:quest": "node tools/create.mjs quest"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.180.0",
+    "@types/node": "^24.0.0",
+    "typescript": "5.9.3",
+    "vite": "6.4.1",
+    "tsx": "^4.20.6",
+    "playwright-core": "^1.55.0"
+  }
+}
