@@ -23,7 +23,7 @@ try{
  const errors=[],files=[]
  page.on('response',r=>{files.push(r.url());if(r.status()>=400)errors.push(r.url())})
  page.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})
- page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,140))})
+ page.on('console',m=>{if(m.type()==='error')errors.push(m.location().url+' '+m.text().slice(0,140))})
  const cmd=async(k,v)=>page.locator('[data-cmd='+k+']'+(v?'[data-id='+v+']':'')).first().click()
  const mode=async name=>page.locator('#ui[data-mode='+name+']').waitFor()
  const start='http://127.0.0.1:'+server.address().port+'/megane-relay/'
@@ -36,11 +36,12 @@ try{
   await cmd('team');await cmd('resetTeam')
   for(const key of list)await cmd('select',key)
   await cmd('commitTeam');await cmd('deploy',id);await mode('battle')
-  await page.keyboard.press('j')
+  // Fire the retreat from idle. Quick shot has a 450ms recovery and the input buffer is 200ms.
   if(id==='measurpent'){
    await page.keyboard.press('e')
    await page.waitForFunction(()=>document.querySelector('.cycle span b')?.textContent==='玉')
   }
+  await page.keyboard.press('j')
   if(id==='boarscissor')assert(!files.some(f=>f.includes('bridamander.glb')||f.includes('measurpent.glb')))
   await page.keyboard.press('Escape');await mode('pause')
   await cmd('quests');console.log('Release under subpath passed',id,list.join('→'))
