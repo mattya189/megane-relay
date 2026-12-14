@@ -11,6 +11,7 @@ export function createRig(_root:Group, {scene, animations}:GLTF):BossRig {
     if (o instanceof Mesh && o.material.name === 'shell') shell.push(o.material)
   })
   return {
+    detailIndices: 'models/monsters/boarscissor.lod.bin',
     replaceClips:true,
     pose(dt,b){
       animate(dt,b)

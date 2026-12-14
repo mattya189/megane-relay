@@ -5,7 +5,7 @@ import {move} from '../../modules/attacks/spec'
 export default {
   behavior,
   id:'boarscissor', name:'ボアシザード', english:'BOARSCISSOR', stars:1, field:'heian',
-  hp:5000, speed:3.8, radius:1.25, model:'models/monsters/boarscissor.glb',thumb:'thumbs/boarscissor.webp',
+  hp:5800, speed:3.8, radius:1.25, model:'models/monsters/boarscissor.glb',thumb:'thumbs/boarscissor.webp',
   ability:'偏鋏防御',
   desc:'偏鋏獣。大鋏を盾にすると正面120°のダメージを40%軽減する。防御は最長2.5秒。横へ回り、攻撃の後に大技を叩き込もう。',
   attacks:[

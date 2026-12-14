@@ -44,6 +44,7 @@ export function createRig(_root:Group, {scene}:GLTF):BossRig {
     if (obj.name === 'tape_Pulse' || obj.name === 'tape_Core') lights.push(obj.material)
   })
   return {
+    detailIndices: 'models/monsters/measurpent.lod.bin',
     deathClip: {name:'Exhaust', seconds:1.1},
     beforePose: tape.before,
     pose(dt,b){

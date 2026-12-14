@@ -5,7 +5,7 @@ import {move} from '../../modules/attacks/spec'
 export default {
   behavior,
   id:'measurpent',name:'メジャーペント',english:'MEASURPENT',stars:2,field:'night',
-  hp:7500,speed:4.9,radius:1.24,model:'models/monsters/measurpent.glb',thumb:'thumbs/measurpent.webp',
+  hp:8300,speed:4.9,radius:1.24,model:'models/monsters/measurpent.glb',thumb:'thumbs/measurpent.webp',
   ability:'伸縮測定',
   desc:'測巻蛇。巻取器官から目盛りのある胴を約18mまで伸ばす。鉤爪が地面に食い込んだら遠くても危険。目盛りの赤い光は大技の合図。',
   attacks:[
