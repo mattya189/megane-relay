@@ -28,7 +28,7 @@ export default {
   skills:{
     ...base.skills,
     third:{name:'朝焼け', type:'free', cost:70, gain:.5, cd:5,
-      desc:'4m先まで踏み込む。最後の70ptを使うと通常交代。'}
+      desc:'4m先まで踏み込む。命中でポイントを取り戻す。'}
   }
 } satisfies Character
 ```
@@ -48,7 +48,7 @@ export default {
     if (key !== 'third') return original.run(c,key)
     const skill = c.data.skills.third
     const cost = skill.cost ?? 0
-    if (c.s.pending || c.meter < cost || c.cooldown(key) > 0) return
+    if (c.meter < cost || c.cooldown(key) > 0) return
     const source = c.source(key, skill.name)
     c.g.spend(cost, skill.name)
     c.lock(key)
@@ -130,4 +130,10 @@ npm test
 npm run build
 ```
 
-訓練で新キャラの A・B・C 各位置、0 pt、必要額の前後、満タン、交代予約中、被弾中、短押しと長押しを確認する。朝焼けの例では 69 pt で禁止、70 pt で攻撃終了後に交代、71 pt で残り 1 pt と実ダメージに応じた獲得を確認できる。公開対象から開発限定の終末技を参照すると検証で失敗する。両方を同時に公開へ切り替える。
+訓練で新キャラの A・B・C 各位置、0 pt、必要額の前後、満タン、交代入力の直後、被弾中、短押しと長押しを確認する。朝焼けの例では 69 pt で禁止、70 pt で消費後も続投、71 pt で残り 1 pt と実ダメージに応じた獲得を確認できる。公開対象から開発限定の終末技を参照すると検証で失敗する。両方を同時に公開へ切り替える。
+
+## 自由交代と技ごとの受付時間
+
+`relay` に移動補正 `pace`、通常攻撃 `normal`、固有技 `technique`、始動技 `entry`、回避反撃 `counter`、先読みする音 `sounds` を設定する。既存の定義を継承した場合は、必要な部分だけ上書きする。始動技と反撃は `src/core/arts.ts` の動き、クリップ、威力、距離、段数、色、音声を組み合わせる。
+
+`skills` の各技で `assist`（m）、`parryRange`（0で不可）、`posture`、`gainCap`、`stop`（秒）、`impactColor`、`impactSound` を上書きできる。時間は `windows` の attack、skill、dodge、guard、swap、move、quick に動作開始からの秒数を指定する。発射を伴う技は `c.start` の release に最後の発射時刻を渡し、`c.source` を生成してから全弾の間で共有する。発射済みの攻撃を `c.task` に渡し、交代前後で命中と支払いが重複しないことを確認する。
