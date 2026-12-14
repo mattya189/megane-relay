@@ -22,7 +22,12 @@
     "create:field": "node tools/create.mjs field",
     "create:quest": "node tools/create.mjs quest",
     "test:ui": "npm run generate && node tools/ui-check.mjs",
-    "portable": "npm run generate && node tools/portable.mjs"
+    "portable": "npm run generate && node tools/portable.mjs",
+    "test:pages": "node tools/pages-check.mjs",
+    "test:portable": "node tools/test-portable.mjs",
+    "publish:new": "node tools/publish-new.mjs",
+    "test:rigs": "node tools/check-boss-rigs.mjs",
+    "test:heroes": "node tools/thumbs-heroes.mjs --check"
   },
   "dependencies": {
     "three": "0.180.0"

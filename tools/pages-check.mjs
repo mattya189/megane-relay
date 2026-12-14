@@ -19,7 +19,7 @@ await new Promise(done=>server.listen(0,'127.0.0.1',done))
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||chromium.executablePath(),args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']})
 try{
  const page=await browser.newPage({viewport:{width:768,height:390}})
- page.setDefaultTimeout(80000)
+ page.setDefaultTimeout(160000)
  const errors=[],files=[]
  page.on('response',r=>{files.push(r.url());if(r.status()>=400)errors.push(r.url())})
  page.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})

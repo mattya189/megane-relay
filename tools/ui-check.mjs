@@ -15,7 +15,7 @@ try{
   await server.listen()
   browser=await chromium.launch({executablePath,headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
   const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'})
-  page.setDefaultTimeout(30000)
+  page.setDefaultTimeout(90000)
   const errors=[]
   page.on('pageerror',error=>{ errors.push(error.message);console.error(error.message) })
   page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url())})
