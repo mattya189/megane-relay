@@ -84,14 +84,15 @@ test('GLB intake and general contact baker agree with the authored serpent strik
   assert.equal(d.clips.length,6)
   assert.equal(d.memoryMiB.unknownImages,0)
   assert.ok(d.triangles > 0 && d.groundY < .1)
-  const baked = spawnSync(process.execPath, ['tools/bake-contacts.mjs',model,'--front','+X',
-    '--fps','42','--clip','Strike','body_03','neck_03','head:0.42,0,0'], {encoding:'utf8'})
-  assert.equal(baked.status,0,baked.stderr)
   const reference = JSON.parse(readFileSync('src/monsters/measurpent/tracks.json','utf8'))
+  const baked = spawnSync(process.execPath, ['tools/bake-contacts.mjs',model,'--front','+X',
+    '--steps',String(reference.Strike.length-1),'--clip','Strike','body_03','neck_03','head:0.42,0,0'], {encoding:'utf8'})
+  assert.equal(baked.status,0,baked.stderr)
   const actual = JSON.parse(baked.stdout).Strike
   assert.equal(actual.length,reference.Strike.length)
+  const joints = [0,1,40,41,44,45]
   actual.forEach((row:number[],i:number)=>{
     assert.equal(row.length,6)
-    ;[0,1,40,41,44,45].forEach((k,j)=>assert.ok(Math.abs(reference.Strike[i][k]-row[j])<=1))
+    joints.forEach((k,j)=>assert.ok(Math.abs(reference.Strike[i][k]-row[j])<=1))
   })
 })

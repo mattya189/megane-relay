@@ -22,6 +22,7 @@ exports.push("export const playerKits: Record<string,import('./core/player').Kit
 const body=`// Generated with npm run generate. Only metadata and behavior, never GLBs.
 import type {Meta,Character,Monster,Field,Quest,TerminalDef} from './types'
 ${imports.join('\n')}
+export async function prepareEncounter(_options:import("./types").Options){}
 export const developer = typeof location === 'undefined' || new URLSearchParams(location.search).get('dev')==='1'
 function records<T extends Meta>(entries:T[]):Record<string,T>{
  const out:Record<string,T>=Object.create(null)
