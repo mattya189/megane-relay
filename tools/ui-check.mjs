@@ -144,6 +144,8 @@ try{
   await page.keyboard.press('k')
   await page.waitForFunction(()=>window.relayTest.game.s.tutorial===5)
   await check('enhanced')
+  assert.equal(await page.locator('.swap-face.charged').count(),2)
+  await page.waitForSelector('.swap-face.charged:not(.cooling):not(.waiting)')
   await page.waitForFunction(()=>window.relayTest.game.s.p.canSwitch&&!window.relayTest.game.s.switchCd)
   await page.keyboard.press('1')
   await page.waitForFunction(()=>window.relayTest.game.s.tutorial===6)

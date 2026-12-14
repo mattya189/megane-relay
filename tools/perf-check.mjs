@@ -25,6 +25,30 @@ try {
  })
  await page.waitForFunction(()=>window.relayTest.game)
  const assetCount=requests.length
+ // Force a downscale and an upscale while the game is paused, then read pixels
+ // synchronously in the same frame. A resize after rendering erases the scene.
+ const changes=await page.evaluate(()=>{
+  const {game,ui,view}=window.relayTest
+  ui.hooks.pause(true)
+  view.qualityMode('auto')
+  view.draw(0,game.s)
+  const gl=view.renderer.getContext()
+  const rows=[15,15,15,15,75].map(fps=>{
+   const old=gl.drawingBufferWidth
+   view.metrics.fps=fps;view.duration=.84
+   view.draw(.05,game.s)
+   const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight
+   const pixels=new Uint8Array(16*16*4)
+   gl.readPixels(w>>1,h>>1,16,16,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
+   return [old,w,pixels.some((v,i)=>i%4!==3&&v>0)]
+  })
+  view.qualityMode('low')
+  view.draw(0,game.s)
+  ui.hooks.pause(false)
+  return rows
+ })
+ console.log('Automatic resolution transitions',changes)
+ assert.ok(changes.every(([old,w,drawn])=>drawn&&w!==old),'Every resized frame must contain scene pixels')
  const fps=await page.evaluate(async()=>{
   const {game,ui,view}=window.relayTest
   game.s.p.z=1.25

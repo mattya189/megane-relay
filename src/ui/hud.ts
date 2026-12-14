@@ -157,10 +157,13 @@ export class Hud {
     setText(ui.link.lastElementChild as HTMLElement,charged?'強化 ⇄':s.chargeSpent?Math.min(relayTiming.threshold,s.chargeSpent)+' / '+relayTiming.threshold:'')
     for(const button of this.faces){
       button.classList.toggle('cooling',s.switchCd>0)
+      // Keep taps enabled for the short input buffer, but show when a hit or
+      // committed move still prevents an immediate handoff.
+      button.classList.toggle('waiting',!p.canSwitch&&s.switchCd<=0)
       button.classList.toggle('quick',s.quick&&!s.switchCd)
       button.classList.toggle('charged',charged)
       button.classList.toggle('lesson-guide',s.tutorial===3||s.tutorial===5)
-      setText(button.querySelector('i')!,s.switchCd>0?s.switchCd.toFixed(1):'')
+      setText(button.querySelector('i')!,s.switchCd>0?Math.max(.1,s.switchCd).toFixed(1):'')
     }
 
     setText(ui.clock.lastElementChild as HTMLElement,time(s.elapsed||s.time))

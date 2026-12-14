@@ -74,6 +74,7 @@ export class View{
  private lastW=0
  private lastH=0
  private quality:Quality='auto'
+ private resizePending=false
  private ratio=1
  private yaw=Math.PI
  private extra=new Map<string,Hero>()
@@ -98,10 +99,11 @@ export class View{
   this.fx=new FX(canvas)
   this.scene.background=this.backdrop
   this.resize()
-  window.addEventListener('resize',()=>this.resize())
+  window.addEventListener('resize',()=>{this.resizePending=true})
  }
- qualityMode(q:Quality){this.quality=q;this.ratio=q==='low'?.68:1;this.resize()}
+ qualityMode(q:Quality){this.quality=q;this.ratio=q==='low'?.68:1;this.resizePending=true}
  private resize(){
+  this.resizePending=false
   const w=this.canvas.clientWidth||innerWidth,h=this.canvas.clientHeight||innerHeight
   const px=this.quality==='high'?Math.min(2,devicePixelRatio):Math.min(devicePixelRatio,1.45,Math.sqrt(2100000/(w*h)))*this.ratio
   this.renderer.setPixelRatio(px)
@@ -328,27 +330,31 @@ export class View{
  }
  draw(dt:number,s?:State){
   if(this.mode==='off')return
-  if(this.canvas.clientWidth!==this.lastW||this.canvas.clientHeight!==this.lastH)this.resize()
+  // Resizing a WebGL canvas clears its backbuffer. Select the render size
+  // first, then draw both 3D and the parry overlay into their final buffers.
+  const stats=this.metrics
+  if(dt>0)stats.fps+=((1/dt)-stats.fps)*.1
+  this.duration+=dt
+  const sample=this.duration>.85
+  if(sample&&this.quality==='auto'){
+   const before=this.ratio
+   if(stats.fps<36)this.ratio=Math.max(.62,this.ratio-.12)
+   if(stats.fps>55)this.ratio=Math.min(1,this.ratio+.04)
+   if(before!==this.ratio)this.resizePending=true
+  }
+  if(this.resizePending||this.canvas.clientWidth!==this.lastW||this.canvas.clientHeight!==this.lastH)this.resize()
   this.clock+=dt
   if(this.mode==='battle'&&s)this.gameFrame(dt,s)
   else this.previewFrame(dt)
   this.renderer.render(this.scene,this.camera)
   if(!dt)return
-  const info=this.renderer.info,stats=this.metrics
+  const info=this.renderer.info
   stats.calls=info.render.calls;stats.triangles=info.render.triangles
-  stats.fps+=((1/dt)-stats.fps)*.1
-  this.duration+=dt
-  if(this.duration>.85){
+  if(sample){
    this.duration=0
    let objects=0;this.scene.traverseVisible(n=>{if(n instanceof Mesh)objects++})
    stats.objects=objects
    stats.memory=((performance as Performance&{memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize??0)/1048576
-   if(this.quality==='auto'){
-    const before=this.ratio
-    if(stats.fps<36)this.ratio=Math.max(.62,this.ratio-.12)
-    if(stats.fps>55)this.ratio=Math.min(1,this.ratio+.04)
-    if(before!==this.ratio)this.resize()
-   }
   }
  }
 }
